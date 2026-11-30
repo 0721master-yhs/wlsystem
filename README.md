@@ -33,18 +33,21 @@ curl http://localhost:8080/api/health
 
 | 账号 | 姓名 | 角色 |
 |---|---|---|
-| yonghuasong | 雍华松 | DOCTOR |
+| admin | 系统管理员 | ADMIN |
 | huangdeliang | 黄德亮 | DOCTOR |
 | tangxin | 唐鑫 | NURSE |
 | yangtao | 杨涛 | NURSE |
 | jiangqiyang | 蒋齐洋 | ADMIN |
+
+> 若数据库此前已初始化过（`sys_user` 里还是旧账号），执行一次：
+> `docker compose exec mysql mysql -umed -pmed123456 med_cdm -e "UPDATE sys_user SET username='admin', real_name='系统管理员', role_code='ADMIN', team_name='管理组' WHERE username='yonghuasong';";` 或者 `docker compose down -v` 重建。
 
 登录示例：
 
 ```bash
 curl -X POST http://localhost:8080/api/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"username":"yonghuasong","password":"123456"}'
+  -d '{"username":"admin","password":"123456"}'
 ```
 
 ## 目录结构

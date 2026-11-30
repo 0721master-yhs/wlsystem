@@ -10,7 +10,7 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Component;
 
 /**
- * 首次启动时写入演示账号（yonghuasong / 123456）。
+ * 首次启动时写入演示账号（admin / 123456）。
  * 仅在 sys_user 为空时执行；数据库不可用时只打印警告，不影响服务启动。
  */
 @Component
@@ -31,7 +31,7 @@ public class DataInitializer implements ApplicationRunner {
             if (userMapper.countAll() > 0) {
                 return;
             }
-            insert("yonghuasong", "雍华松", "DOCTOR", "三团队");
+            insert("admin", "系统管理员", "ADMIN", "管理组");
             insert("huangdeliang", "黄德亮", "DOCTOR", "三团队");
             insert("tangxin", "唐鑫", "NURSE", "三团队");
             insert("yangtao", "杨涛", "NURSE", "二团队");
