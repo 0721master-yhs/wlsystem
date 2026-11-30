@@ -1,0 +1,169 @@
+-- ---------------------------------------------------------------
+-- 慢病管理与随访平台 · 初始化脚本
+-- 说明：
+--   1) 本脚本由 docker-compose 首次启动 MySQL 时自动执行；
+--   2) 表结构对应《数据存储设计说明书》的 10 张业务表；
+--   3) sys_user 为登录所需的系统用户表（业务表之外的最小补充）；
+--   4) 外键关系在应用层校验，此处只建索引，不建物理外键。
+-- ---------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS doctor (
+  id            BIGINT       NOT NULL AUTO_INCREMENT COMMENT '医生ID',
+  doctor_no     VARCHAR(20)  NOT NULL COMMENT '机构内唯一工号',
+  name          VARCHAR(32)  NOT NULL COMMENT '姓名',
+  title         VARCHAR(20)  NOT NULL COMMENT '职称',
+  team_name     VARCHAR(32)  NOT NULL COMMENT '所属家庭医生团队',
+  phone         VARCHAR(20)  DEFAULT NULL COMMENT '工作联系电话',
+  max_patients  INT          DEFAULT NULL COMMENT '可管理的在管患者数量',
+  status        VARCHAR(10)  NOT NULL DEFAULT '在岗' COMMENT '在岗/离岗',
+  created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_doctor_no (doctor_no)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='家庭医生表';
+
+CREATE TABLE IF NOT EXISTS disease (
+  id             BIGINT       NOT NULL AUTO_INCREMENT COMMENT '病种ID',
+  disease_code   VARCHAR(20)  NOT NULL COMMENT '病种编码',
+  disease_name   VARCHAR(32)  NOT NULL COMMENT '病种名称',
+  manage_type    VARCHAR(20)  NOT NULL COMMENT '管理类型',
+  followup_freq  VARCHAR(20)  DEFAULT NULL COMMENT '推荐年度随访次数',
+  level_rule     TEXT         DEFAULT NULL COMMENT '分层依据与判定说明',
+  status         VARCHAR(10)  NOT NULL DEFAULT '启用',
+  created_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_disease_code (disease_code)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='慢病病种表';
+
+CREATE TABLE IF NOT EXISTS patient (
+  id          BIGINT       NOT NULL AUTO_INCREMENT COMMENT '患者ID',
+  patient_no  VARCHAR(20)  NOT NULL COMMENT '辖区唯一编号',
+  name        VARCHAR(32)  NOT NULL COMMENT '姓名',
+  gender      VARCHAR(4)   DEFAULT NULL COMMENT '男/女',
+  birthday    DATE         DEFAULT NULL,
+  address     VARCHAR(128) NOT NULL COMMENT '所属社区与门牌号',
+  doctor_id   BIGINT       NOT NULL COMMENT '签约家庭医生',
+  risk_level  VARCHAR(10)  NOT NULL COMMENT '低危/中危/高危/极高危',
+  sign_flag   TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '是否签约',
+  status      VARCHAR(10)  NOT NULL DEFAULT '在管' COMMENT '在管/转出/死亡',
+  created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_patient_no (patient_no),
+  KEY idx_patient_doctor (doctor_id, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='患者信息表';
+
+CREATE TABLE IF NOT EXISTS health_metric (
+  id             BIGINT       NOT NULL AUTO_INCREMENT,
+  patient_id     BIGINT       NOT NULL,
+  disease_id     BIGINT       NOT NULL,
+  metric_type    VARCHAR(20)  NOT NULL COMMENT '血压/血糖/体重/血脂',
+  metric_value   DECIMAL(6,2) NOT NULL COMMENT '测量数值',
+  unit           VARCHAR(10)  NOT NULL COMMENT 'mmHg / mmol/L / kg',
+  measure_date   DATE         NOT NULL,
+  measure_way    VARCHAR(20)  NOT NULL COMMENT '随访测量/门诊测量/自报',
+  abnormal_flag  TINYINT(1)   NOT NULL DEFAULT 0,
+  created_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_metric_patient_date (patient_id, measure_date),
+  KEY idx_metric_type (metric_type)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='指标记录表';
+
+CREATE TABLE IF NOT EXISTS followup_plan (
+  id             BIGINT      NOT NULL AUTO_INCREMENT,
+  patient_id     BIGINT      NOT NULL,
+  disease_id     BIGINT      NOT NULL,
+  plan_year      VARCHAR(10) NOT NULL,
+  followup_freq  VARCHAR(20) NOT NULL,
+  followup_way   VARCHAR(20) NOT NULL,
+  next_date      DATE        DEFAULT NULL,
+  doctor_id      BIGINT      NOT NULL,
+  status         VARCHAR(10) NOT NULL DEFAULT '执行中',
+  created_at     DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_plan_patient_year (patient_id, plan_year)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='随访计划表';
+
+CREATE TABLE IF NOT EXISTS followup_task (
+  id           BIGINT      NOT NULL AUTO_INCREMENT,
+  plan_id      BIGINT      NOT NULL,
+  task_type    VARCHAR(20) NOT NULL COMMENT '首次随访/常规随访/专项随访',
+  plan_date    DATE        NOT NULL,
+  executor_id  BIGINT      NOT NULL COMMENT '执行人（医生或护士）',
+  risk_level   VARCHAR(10) NOT NULL,
+  finish_date  DATE        DEFAULT NULL,
+  status       VARCHAR(10) NOT NULL DEFAULT '待执行',
+  created_at   DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_task_exec_status (executor_id, status, plan_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='随访任务表';
+
+CREATE TABLE IF NOT EXISTS followup_record (
+  id               BIGINT       NOT NULL AUTO_INCREMENT,
+  task_id          BIGINT       NOT NULL,
+  followup_date    DATE         NOT NULL,
+  followup_way     VARCHAR(20)  NOT NULL,
+  content          TEXT         DEFAULT NULL,
+  metric_summary   VARCHAR(128) DEFAULT NULL,
+  medication_desc  VARCHAR(128) DEFAULT NULL,
+  compliance       VARCHAR(10)  NOT NULL,
+  next_advice      TEXT         DEFAULT NULL,
+  created_at       DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_record_task (task_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='随访记录表';
+
+CREATE TABLE IF NOT EXISTS medication (
+  id               BIGINT      NOT NULL AUTO_INCREMENT,
+  patient_id       BIGINT      NOT NULL,
+  drug_name        VARCHAR(64) NOT NULL,
+  dosage           VARCHAR(32) NOT NULL,
+  freq             VARCHAR(32) NOT NULL,
+  start_date       DATE        NOT NULL,
+  end_date         DATE        DEFAULT NULL,
+  adherence_level  VARCHAR(10) DEFAULT NULL COMMENT '规律/间断/不服药',
+  created_at       DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_med_patient (patient_id, start_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用药记录表';
+
+CREATE TABLE IF NOT EXISTS alert (
+  id              BIGINT      NOT NULL AUTO_INCREMENT,
+  patient_id      BIGINT      NOT NULL,
+  alert_type      VARCHAR(20) NOT NULL COMMENT '指标异常/失访/漏服药/连续未测量',
+  level           VARCHAR(10) NOT NULL COMMENT '一般/较重/紧急',
+  trigger_reason  TEXT        DEFAULT NULL,
+  trigger_date    DATE        NOT NULL,
+  handler_id      BIGINT      DEFAULT NULL,
+  handle_status   VARCHAR(10) NOT NULL DEFAULT '待处置',
+  handle_note     TEXT        DEFAULT NULL,
+  created_at      DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_alert_status (patient_id, handle_status),
+  KEY idx_alert_level (level, trigger_date)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='预警记录表';
+
+CREATE TABLE IF NOT EXISTS education (
+  id              BIGINT      NOT NULL AUTO_INCREMENT,
+  disease_id      BIGINT      NOT NULL,
+  title           VARCHAR(64) NOT NULL,
+  content         TEXT        DEFAULT NULL,
+  material_type   VARCHAR(20) NOT NULL COMMENT '图文/音频/问答',
+  read_level      VARCHAR(10) NOT NULL COMMENT '基础/进阶',
+  audience        VARCHAR(32) DEFAULT NULL,
+  publish_status  VARCHAR(10) NOT NULL DEFAULT '草稿',
+  created_at      DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_edu_disease (disease_id, publish_status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='健康宣教表';
+
+CREATE TABLE IF NOT EXISTS sys_user (
+  id          BIGINT      NOT NULL AUTO_INCREMENT COMMENT '用户ID',
+  username    VARCHAR(32) NOT NULL COMMENT '登录账号',
+  password    VARCHAR(100) NOT NULL COMMENT 'BCrypt 密码哈希',
+  real_name   VARCHAR(32) NOT NULL,
+  role_code   VARCHAR(20) NOT NULL COMMENT 'DOCTOR/NURSE/PH/ADMIN',
+  team_name   VARCHAR(32) DEFAULT NULL,
+  status      TINYINT(1)  NOT NULL DEFAULT 1 COMMENT '1 启用 0 停用',
+  created_at  DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_username (username)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='系统用户（登录用）';

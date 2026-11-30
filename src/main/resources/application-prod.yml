@@ -1,0 +1,11 @@
+# 生产：关闭接口文档，减少日志
+logging:
+  level:
+    com.med: info
+    root: warn
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
