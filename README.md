@@ -101,6 +101,18 @@ docker/mysql/init/              MySQL 初始化 SQL（建表 + 基础数据）
 - 新增业务模块时：在 `module/<模块>/` 下建 `controller / service / mapper / entity / dto / vo`，
   Mapper 接口放在 `module/**/mapper`，XML 放 `resources/mapper/`。
 
+## 团队
+
+| 姓名 | 角色 | GitHub |
+|---|---|---|
+| 雍华松 | 项目经理 / CCB 主席（后端，仓库所有者） | [@0721master-yhs](https://github.com/0721master-yhs) |
+| 黄德亮 | 系统分析师（后端，随访执行 / 用药管理） | [@xxiaoshuaii](https://github.com/xxiaoshuaii) |
+| 唐鑫 | 软件工程师（全栈，指标记录 / 预警干预） | [@sing799](https://github.com/sing799) |
+| 杨涛 | 测试工程师（前端，健康教育 / 前端公共层 / 测试） | [@1saber1111](https://github.com/1saber1111) |
+| 蒋齐洋 | 配置管理员（后端，公共基础 / 配置部署） | [@yangwenli291](https://github.com/yangwenli291) |
+
+分支约定：`main` 只放可演示版本（已加保护，必须走 PR），日常开发在 `dev`，个人用 `feature/Fx-xx-名称`。
+
 ## 常见问题
 
 - **启动报 `Communications link failure`**：MySQL 未起或端口被占用，先 `docker compose ps` 看状态。
