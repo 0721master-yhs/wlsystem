@@ -2,12 +2,17 @@ package com.med.module.patient.controller;
 
 import com.med.common.ApiResponse;
 import com.med.common.PageResult;
+import com.med.module.patient.dto.CreatePatientRequest;
 import com.med.module.patient.dto.PatientQuery;
 import com.med.module.patient.service.PatientService;
 import com.med.module.patient.vo.PatientVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -30,5 +35,18 @@ public class PatientController {
     @GetMapping
     public ApiResponse<PageResult<PatientVO>> page(PatientQuery query) {
         return ApiResponse.ok(patientService.page(query));
+    }
+
+    @Operation(summary = "查询档案详情")
+    @GetMapping("/{id}")
+    public ApiResponse<PatientVO> detail(@PathVariable Long id) {
+        return ApiResponse.ok(patientService.detail(id));
+    }
+
+    @Operation(summary = "新建患者档案（F1-01）",
+            description = "档案号由系统按 PT-年份-序号 生成；可同时登记多个病种（diseaseIds）")
+    @PostMapping
+    public ApiResponse<PatientVO> create(@Valid @RequestBody CreatePatientRequest req) {
+        return ApiResponse.ok(patientService.create(req));
     }
 }

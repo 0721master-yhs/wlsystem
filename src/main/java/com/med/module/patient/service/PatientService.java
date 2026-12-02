@@ -1,13 +1,19 @@
 package com.med.module.patient.service;
 
+import com.med.common.BizException;
 import com.med.common.PageResult;
+import com.med.common.ResultCode;
+import com.med.module.patient.dto.CreatePatientRequest;
 import com.med.module.patient.dto.PatientQuery;
+import com.med.module.patient.entity.Patient;
 import com.med.module.patient.mapper.PatientMapper;
 import com.med.module.patient.vo.PatientVO;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.Period;
+import java.util.LinkedHashSet;
 import java.util.List;
 
 /**
@@ -15,6 +21,9 @@ import java.util.List;
  */
 @Service
 public class PatientService {
+
+    private static final String DEFAULT_RISK_LEVEL = "低危";
+    private static final String DEFAULT_STATUS = "在管";
 
     private final PatientMapper patientMapper;
 
@@ -41,5 +50,85 @@ public class PatientService {
             }
         });
         return PageResult.of(total, page, size, list);
+    }
+
+    public PatientVO detail(Long id) {
+        PatientVO vo = patientMapper.selectById(id);
+        if (vo == null) {
+            throw new BizException(ResultCode.NOT_FOUND.code(), "档案不存在或已删除");
+        }
+        if (vo.getBirthday() != null) {
+            vo.setAge(Period.between(vo.getBirthday(), LocalDate.now()).getYears());
+        }
+        return vo;
+    }
+
+    /**
+     * 新建档案（F1-01）：生成档案号、写入患者与病种关联。
+     */
+    @Transactional
+    public PatientVO create(CreatePatientRequest req) {
+        if (req.getBirthday() != null && req.getBirthday().isAfter(LocalDate.now())) {
+            throw new BizException(ResultCode.PARAM_ERROR.code(), "出生日期不能晚于今天");
+        }
+
+        int same = patientMapper.countSamePerson(req.getName(), req.getBirthday());
+        if (same > 0) {
+            throw new BizException("已存在同名同生日的档案，请先在列表中确认是否重复建档");
+        }
+
+        List<Long> diseaseIds = distinctDiseaseIds(req.getDiseaseIds());
+        if (!diseaseIds.isEmpty()) {
+            int exists = patientMapper.countDiseases(diseaseIds);
+            if (exists != diseaseIds.size()) {
+                throw new BizException(ResultCode.PARAM_ERROR.code(), "存在无效的病种 ID，请重新选择");
+            }
+        }
+
+        Patient patient = new Patient();
+        patient.setPatientNo(nextPatientNo());
+        patient.setName(req.getName().trim());
+        patient.setGender(req.getGender());
+        patient.setBirthday(req.getBirthday());
+        patient.setAddress(req.getAddress().trim());
+        patient.setDoctorId(req.getDoctorId());
+        patient.setRiskLevel(req.getRiskLevel() == null ? DEFAULT_RISK_LEVEL : req.getRiskLevel());
+        patient.setSignFlag(req.getSignFlag() == null ? 1 : req.getSignFlag());
+        patient.setStatus(DEFAULT_STATUS);
+
+        patientMapper.insert(patient);
+
+        if (!diseaseIds.isEmpty()) {
+            patientMapper.insertDiseases(patient.getId(), diseaseIds);
+        }
+        return detail(patient.getId());
+    }
+
+    /** 档案号规则：PT-年份-4 位序号，如 PT-2026-0001 */
+    private String nextPatientNo() {
+        String prefix = "PT-" + LocalDate.now().getYear() + "-";
+        String max = patientMapper.selectMaxNo(prefix);
+        int seq = 1;
+        if (max != null && max.length() > prefix.length()) {
+            try {
+                seq = Integer.parseInt(max.substring(prefix.length())) + 1;
+            } catch (NumberFormatException ignored) {
+                seq = 1;
+            }
+        }
+        return prefix + String.format("%04d", seq);
+    }
+
+    private List<Long> distinctDiseaseIds(List<Long> raw) {
+        if (raw == null || raw.isEmpty()) {
+            return List.of();
+        }
+        LinkedHashSet<Long> set = new LinkedHashSet<>();
+        for (Long id : raw) {
+            if (id != null) {
+                set.add(id);
+            }
+        }
+        return List.copyOf(set);
     }
 }
