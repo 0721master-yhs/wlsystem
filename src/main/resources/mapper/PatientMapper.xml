@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.med.module.patient.mapper.PatientMapper">
+
+    <!-- 列表查询条件，selectPage 与 countPage 共用，避免口径不一致 -->
+    <sql id="whereClause">
+        <where>
+            <if test="q.keyword != null and q.keyword != ''">
+                AND (p.name LIKE CONCAT('%', #{q.keyword}, '%')
+                     OR p.patient_no LIKE CONCAT('%', #{q.keyword}, '%'))
+            </if>
+            <if test="q.riskLevel != null and q.riskLevel != ''">
+                AND p.risk_level = #{q.riskLevel}
+            </if>
+            <if test="q.status != null and q.status != ''">
+                AND p.status = #{q.status}
+            </if>
+            <if test="q.doctorId != null">
+                AND p.doctor_id = #{q.doctorId}
+            </if>
+        </where>
+    </sql>
+
+    <select id="selectPage" resultType="com.med.module.patient.vo.PatientVO">
+        SELECT p.id,
+               p.patient_no AS patientNo,
+               p.name,
+               p.gender,
+               p.birthday,
+               p.address,
+               p.doctor_id  AS doctorId,
+               d.name       AS doctorName,
+               p.risk_level AS riskLevel,
+               p.sign_flag  AS signFlag,
+               p.status,
+               p.created_at AS createdAt
+        FROM patient p
+        LEFT JOIN doctor d ON d.id = p.doctor_id
+        <include refid="whereClause"/>
+        ORDER BY p.created_at DESC, p.id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countPage" resultType="long">
+        SELECT COUNT(1)
+        FROM patient p
+        <include refid="whereClause"/>
+    </select>
+
+</mapper>
