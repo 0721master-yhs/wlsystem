@@ -8,6 +8,7 @@ import com.med.module.patient.dto.PatientQuery;
 import com.med.module.patient.entity.Patient;
 import com.med.module.patient.mapper.PatientMapper;
 import com.med.module.patient.vo.PatientVO;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -72,8 +73,9 @@ public class PatientService {
             throw new BizException(ResultCode.PARAM_ERROR.code(), "出生日期不能晚于今天");
         }
 
-        int same = patientMapper.countSamePerson(req.getName(), req.getBirthday());
-        if (same > 0) {
+        // 只有填了生日时才做”同名同生日”判重，避免两个同名但无生日的患者互相阻塞
+        if (req.getBirthday() != null
+                && patientMapper.countSamePerson(req.getName(), req.getBirthday()) > 0) {
             throw new BizException("已存在同名同生日的档案，请先在列表中确认是否重复建档");
         }
 
@@ -96,7 +98,12 @@ public class PatientService {
         patient.setSignFlag(req.getSignFlag() == null ? 1 : req.getSignFlag());
         patient.setStatus(DEFAULT_STATUS);
 
-        patientMapper.insert(patient);
+        try {
+            patientMapper.insert(patient);
+        } catch (DuplicateKeyException ex) {
+            // 并发建卡时可能生成相同档案号，patient_no 上有唯一索引兜底
+            throw new BizException(ResultCode.BIZ_ERROR.code(), "档案号生成冲突，请重试");
+        }
 
         if (!diseaseIds.isEmpty()) {
             patientMapper.insertDiseases(patient.getId(), diseaseIds);
