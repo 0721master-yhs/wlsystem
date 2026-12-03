@@ -134,6 +134,27 @@ Check "empty result total=0" ($none.Body.data.total -eq 0) "total=$($none.Body.d
 $missing = Get-Json "$BaseUrl/api/patients/999999" $auth
 Check "missing id returns business error" ($missing.Body.code -eq 40400) "code=$($missing.Body.code)"
 
+Write-Host "`n=== 7. disease (F1-02) ==="
+$dp = Post-Json "$BaseUrl/api/patients" (@{ name = "病种测试$suffix"; gender = "女"; birthday = "1968-08-08"; address = "自动化地址"; doctorId = 1 } | ConvertTo-Json -Compress) $auth
+Check "create patient for disease test" ($dp.Body.code -eq 0) ($dp.Body.message)
+$pid2 = $dp.Body.data.id
+
+$d1 = Post-Json "$BaseUrl/api/patients/$pid2/diseases" (@{ diseaseId = 1; confirmedAt = "2019-01-01"; complication = "无" } | ConvertTo-Json -Compress) $auth
+Check "add disease -> 1 item" ($d1.Body.data.Count -eq 1) "count=$($d1.Body.data.Count)"
+Check "add disease echoes name" ($d1.Body.data[0].diseaseName -like "*高血压*") "name=$($d1.Body.data[0].diseaseName)"
+
+$d2 = Post-Json "$BaseUrl/api/patients/$pid2/diseases" (@{ diseaseId = 1 } | ConvertTo-Json -Compress) $auth
+Check "duplicate disease rejected" ($d2.Body.code -ne 0) "code=$($d2.Body.code)"
+
+$d3 = Post-Json "$BaseUrl/api/patients/$pid2/diseases" (@{ diseaseId = 999 } | ConvertTo-Json -Compress) $auth
+Check "invalid disease rejected" ($d3.Body.code -ne 0) "code=$($d3.Body.code)"
+
+$d4 = Post-Json "$BaseUrl/api/patients/999999/diseases" (@{ diseaseId = 1 } | ConvertTo-Json -Compress) $auth
+Check "disease on missing patient rejected" ($d4.Body.code -eq 40400) "code=$($d4.Body.code)"
+
+$dl = Get-Json "$BaseUrl/api/patients/$pid2/diseases" $auth
+Check "disease list returns 1" ($dl.Body.data.Count -eq 1) "count=$($dl.Body.data.Count)"
+
 Write-Host ""
 Write-Host ("RESULT: " + $script:passCount + " passed, " + $script:failCount + " failed") -ForegroundColor Yellow
 if ($script:failCount -gt 0) { exit 1 } else { exit 0 }
