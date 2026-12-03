@@ -113,6 +113,24 @@ docker/mysql/init/              MySQL 初始化 SQL（建表 + 基础数据）
 
 分支约定：`main` 只放可演示版本（已加保护，必须走 PR），日常开发在 `dev`，个人用 `feature/Fx-xx-名称`。
 
+## 自检脚本
+
+每次改完接口都跑一遍冒烟测试，覆盖健康检查、登录鉴权、档案分页、建档、校验与边界：
+
+```powershell
+# 后端已启动的前提下
+powershell -ExecutionPolicy Bypass -File scripts\smoke-test.ps1
+```
+
+输出 `RESULT: N passed, 0 failed` 才算通过。注意：脚本每跑一次会真实创建一条名为「冒烟测试xxxx」的患者，
+测试完可用下面 SQL 清理（或保留作为演示数据）：
+
+```sql
+DELETE pd FROM patient_disease pd JOIN patient p ON p.id = pd.patient_id
+ WHERE p.name LIKE '冒烟测试%';
+DELETE FROM patient WHERE name LIKE '冒烟测试%';
+```
+
 ## 常见问题
 
 - **启动报 `Communications link failure`**：MySQL 未起或端口被占用，先 `docker compose ps` 看状态。

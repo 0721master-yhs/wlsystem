@@ -1,0 +1,139 @@
+﻿# Smoke test for med-backend F1 endpoints.
+# Usage: powershell -ExecutionPolicy Bypass -File scripts\smoke-test.ps1
+param(
+    [string]$BaseUrl = "http://127.0.0.1:8080",
+    [string]$User = "admin",
+    [string]$Pass = "123456"
+)
+
+$ErrorActionPreference = "Continue"
+$script:passCount = 0
+$script:failCount = 0
+
+function Check([string]$name, [bool]$cond, [string]$detail = "") {
+    if ($cond) {
+        $script:passCount++
+        Write-Host ("[PASS] " + $name) -ForegroundColor Green
+    } else {
+        $script:failCount++
+        Write-Host ("[FAIL] " + $name + "  " + $detail) -ForegroundColor Red
+    }
+}
+
+# POST JSON with UTF-8 body; returns @{ Status; Body } and never throws.
+function Post-Json([string]$url, [string]$json, [hashtable]$headers) {
+    $bytes = [Text.Encoding]::UTF8.GetBytes($json)
+    try {
+        $resp = Invoke-WebRequest -UseBasicParsing -Uri $url -Method Post -ContentType "application/json; charset=utf-8" `
+            -Body $bytes -Headers $headers -TimeoutSec 15
+        return @{ Status = [int]$resp.StatusCode; Body = ($resp.Content | ConvertFrom-Json) }
+    } catch {
+        $status = 0
+        $body = $null
+        try { $status = [int]$_.Exception.Response.StatusCode } catch { }
+        try {
+            $stream = $_.Exception.Response.GetResponseStream()
+            if ($stream) {
+                $reader = New-Object IO.StreamReader($stream, [Text.Encoding]::UTF8)
+                $text = $reader.ReadToEnd()
+                if ($text) { $body = $text | ConvertFrom-Json }
+            }
+        } catch { }
+        return @{ Status = $status; Body = $body }
+    }
+}
+
+function Get-Json([string]$url, [hashtable]$headers) {
+    try {
+        $resp = Invoke-WebRequest -UseBasicParsing -Uri $url -Headers $headers -TimeoutSec 15
+        return @{ Status = [int]$resp.StatusCode; Body = ($resp.Content | ConvertFrom-Json) }
+    } catch {
+        $status = 0
+        try { $status = [int]$_.Exception.Response.StatusCode } catch { }
+        return @{ Status = $status; Body = $null }
+    }
+}
+
+Write-Host "`n=== 1. health ==="
+$h = Get-Json "$BaseUrl/api/health" @{}
+Check "health returns code=0" ($h.Body.code -eq 0) "status=$($h.Status)"
+Check "health status UP" ($h.Body.data.status -eq "UP") "status=$($h.Body.data.status)"
+
+Write-Host "`n=== 2. auth ==="
+$login = Post-Json "$BaseUrl/api/auth/login" (@{ username = $User; password = $Pass } | ConvertTo-Json) @{}
+Check "login returns code=0" ($login.Body.code -eq 0) "http=$($login.Status) code=$($login.Body.code)"
+$token = $login.Body.data.token
+Check "login returns token" ([bool]$token)
+$auth = @{ Authorization = "Bearer $token" }
+
+$noAuth = Get-Json "$BaseUrl/api/patients" @{}
+Check "patients without token = 401" ($noAuth.Status -eq 401) "status=$($noAuth.Status)"
+
+$me = Get-Json "$BaseUrl/api/auth/me" $auth
+Check "me returns current user" ($me.Body.data.username -eq $User) "username=$($me.Body.data.username)"
+
+Write-Host "`n=== 3. list ==="
+$list = Get-Json "$BaseUrl/api/patients?page=1&size=10" $auth
+Check "list returns code=0" ($list.Body.code -eq 0) "code=$($list.Body.code)"
+Check "list total >= 0" ($list.Body.data.total -ge 0) "total=$($list.Body.data.total)"
+Check "list size <= 100" ($list.Body.data.size -le 100) "size=$($list.Body.data.size)"
+
+$big = Get-Json "$BaseUrl/api/patients?size=999" $auth
+Check "size=999 clamped to 100" ($big.Body.data.size -eq 100) "size=$($big.Body.data.size)"
+
+Write-Host "`n=== 4. create ==="
+$suffix = Get-Random -Minimum 1000 -Maximum 9999
+$newName = "冒烟测试$suffix"
+$payload = @{
+    name = $newName; gender = "男"; birthday = "1962-04-16"
+    address = "自动化测试地址 1 号"; doctorId = 1; riskLevel = "中危"; diseaseIds = @(1, 2)
+} | ConvertTo-Json -Compress
+$created = Post-Json "$BaseUrl/api/patients" $payload $auth
+Check "create returns code=0" ($created.Body.code -eq 0) ($created.Body.message)
+$newId = $created.Body.data.id
+$newNo = $created.Body.data.patientNo
+Check "create generated patientNo" ([bool]$newNo) "no=$newNo"
+Check "patientNo matches PT-yyyy-NNNN" ($newNo -match '^PT-\d{4}-\d{4}$') "no=$newNo"
+Check "create echoes diseases" ($created.Body.data.diseaseNames -like "*高血压*") "diseases=$($created.Body.data.diseaseNames)"
+Check "create echoes doctor" ([bool]$created.Body.data.doctorName) "doctor=$($created.Body.data.doctorName)"
+Check "create computed age" ($created.Body.data.age -gt 0) "age=$($created.Body.data.age)"
+
+Write-Host "`n=== 5. validations ==="
+$dup = Post-Json "$BaseUrl/api/patients" $payload $auth
+Check "duplicate rejected (business code)" ($dup.Body.code -ne 0) "code=$($dup.Body.code)"
+
+$badGender = Post-Json "$BaseUrl/api/patients" (@{ name = "非法性别$suffix"; gender = "未知"; address = "x"; doctorId = 1 } | ConvertTo-Json -Compress) $auth
+Check "invalid gender -> HTTP 400" ($badGender.Status -eq 400) "status=$($badGender.Status)"
+Check "invalid gender message" ($badGender.Body.message -like "*性别*") "msg=$($badGender.Body.message)"
+
+$badDisease = Post-Json "$BaseUrl/api/patients" (@{ name = "坏病种$suffix"; gender = "女"; address = "x"; doctorId = 1; diseaseIds = @(99999) } | ConvertTo-Json -Compress) $auth
+Check "invalid disease rejected" ($badDisease.Body.code -ne 0) "code=$($badDisease.Body.code)"
+
+$future = Post-Json "$BaseUrl/api/patients" (@{ name = "未来生日$suffix"; gender = "女"; birthday = "2030-01-01"; address = "x"; doctorId = 1 } | ConvertTo-Json -Compress) $auth
+Check "future birthday -> HTTP 400" ($future.Status -eq 400) "status=$($future.Status)"
+
+Write-Host "`n=== 6. query & detail ==="
+$kw = Get-Json ("$BaseUrl/api/patients?keyword=" + [uri]::EscapeDataString($newName)) $auth
+Check "keyword finds new patient" ($kw.Body.data.total -eq 1) "total=$($kw.Body.data.total)"
+Check "keyword result is the new one" ($kw.Body.data.list[0].patientNo -eq $newNo)
+
+$detail = Get-Json "$BaseUrl/api/patients/$newId" $auth
+Check "detail returns same patient" ($detail.Body.data.patientNo -eq $newNo) "no=$($detail.Body.data.patientNo)"
+
+$risk = Get-Json ("$BaseUrl/api/patients?riskLevel=" + [uri]::EscapeDataString("中危")) $auth
+Check "risk filter works" ($risk.Body.data.total -ge 1) "total=$($risk.Body.data.total)"
+
+$page2 = Get-Json "$BaseUrl/api/patients?page=2&size=2" $auth
+Check "page=2 size=2 returns <=2 rows" ($page2.Body.data.list.Count -le 2) "count=$($page2.Body.data.list.Count)"
+Check "page echo correct" ($page2.Body.data.page -eq 2) "page=$($page2.Body.data.page)"
+
+$none = Get-Json "$BaseUrl/api/patients?keyword=zzz_not_exist_zzz" $auth
+Check "empty result is code=0" ($none.Body.code -eq 0) "code=$($none.Body.code)"
+Check "empty result total=0" ($none.Body.data.total -eq 0) "total=$($none.Body.data.total)"
+
+$missing = Get-Json "$BaseUrl/api/patients/999999" $auth
+Check "missing id returns business error" ($missing.Body.code -eq 40400) "code=$($missing.Body.code)"
+
+Write-Host ""
+Write-Host ("RESULT: " + $script:passCount + " passed, " + $script:failCount + " failed") -ForegroundColor Yellow
+if ($script:failCount -gt 0) { exit 1 } else { exit 0 }
