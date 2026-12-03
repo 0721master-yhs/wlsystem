@@ -125,6 +125,39 @@ CREATE TABLE IF NOT EXISTS medication (
   KEY idx_med_patient (patient_id, start_date)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用药记录表';
 
+-- F5-02 用药提醒设置：设计文档 10 张业务表之外的最小补充，需回写《数据存储设计说明书》
+CREATE TABLE IF NOT EXISTS medication_reminder (
+  id             BIGINT      NOT NULL AUTO_INCREMENT,
+  medication_id  BIGINT      NOT NULL COMMENT '关联用药记录',
+  patient_id     BIGINT      NOT NULL,
+  remind_time    TIME        NOT NULL COMMENT '提醒时间点（按作息每行一个时间）',
+  remind_type    VARCHAR(20) NOT NULL COMMENT '短信+微信/仅短信/电话外呼',
+  receiver       VARCHAR(20) NOT NULL COMMENT '患者本人/授权家属',
+  receiver_name  VARCHAR(32) DEFAULT NULL COMMENT '家属姓名（接收人为家属时填写）',
+  receiver_phone VARCHAR(20) DEFAULT NULL COMMENT '接收手机号',
+  status         VARCHAR(10) NOT NULL DEFAULT '启用' COMMENT '启用/停用',
+  created_at     DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at     DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_reminder_patient (patient_id, status),
+  KEY idx_reminder_med (medication_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用药提醒设置表';
+
+CREATE TABLE IF NOT EXISTS medication_reminder_record (
+  id             BIGINT      NOT NULL AUTO_INCREMENT,
+  reminder_id    BIGINT      NOT NULL COMMENT '关联提醒设置',
+  patient_id     BIGINT      NOT NULL,
+  remind_date    DATE        NOT NULL COMMENT '提醒日期',
+  remind_time    TIME        NOT NULL,
+  confirm_status VARCHAR(10) NOT NULL DEFAULT '未确认' COMMENT '未确认/已确认',
+  confirm_time   DATETIME    DEFAULT NULL COMMENT '确认反馈时间',
+  confirm_by     VARCHAR(20) DEFAULT NULL COMMENT '患者本人/授权家属',
+  created_at     DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_rem_record (reminder_id, remind_date),
+  KEY idx_rem_record_patient (patient_id, remind_date, confirm_status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用药提醒发送与确认记录表';
+
 CREATE TABLE IF NOT EXISTS alert (
   id              BIGINT      NOT NULL AUTO_INCREMENT,
   patient_id      BIGINT      NOT NULL,
