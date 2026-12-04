@@ -51,6 +51,18 @@ CREATE TABLE IF NOT EXISTS patient (
   KEY idx_patient_doctor (doctor_id, status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='患者信息表';
 
+CREATE TABLE IF NOT EXISTS patient_disease (
+  id             BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
+  patient_id     BIGINT       NOT NULL COMMENT '患者ID',
+  disease_id     BIGINT       NOT NULL COMMENT '病种ID（disease.id）',
+  confirmed_at   DATE         DEFAULT NULL COMMENT '确诊日期',
+  complication   VARCHAR(128) DEFAULT NULL COMMENT '并发症说明',
+  created_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_patient_disease (patient_id, disease_id),
+  KEY idx_pd_disease (disease_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='患者病种关联表（多病种并存，F1-02）';
+
 CREATE TABLE IF NOT EXISTS health_metric (
   id             BIGINT       NOT NULL AUTO_INCREMENT,
   patient_id     BIGINT       NOT NULL,
