@@ -2,6 +2,7 @@ package com.med.module.patient.mapper;
 
 import com.med.module.patient.dto.PatientQuery;
 import com.med.module.patient.entity.Patient;
+import com.med.module.patient.vo.PatientDiseaseVO;
 import com.med.module.patient.vo.PatientVO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -42,4 +43,17 @@ public interface PatientMapper {
 
     /** 校验病种 ID 是否都存在 */
     int countDiseases(@Param("diseaseIds") List<Long> diseaseIds);
+
+    /** 查询某患者已登记的病种（含病种名称、确诊日期、并发症） */
+    List<PatientDiseaseVO> selectDiseasesByPatient(@Param("patientId") Long patientId);
+
+    /** 为患者登记单个病种 */
+    int insertPatientDisease(@Param("patientId") Long patientId,
+                             @Param("diseaseId") Long diseaseId,
+                             @Param("confirmedAt") LocalDate confirmedAt,
+                             @Param("complication") String complication);
+
+    /** 取消患者某个病种登记 */
+    int deletePatientDisease(@Param("patientId") Long patientId,
+                             @Param("diseaseId") Long diseaseId);
 }

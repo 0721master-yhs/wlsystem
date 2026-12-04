@@ -2,19 +2,24 @@ package com.med.module.patient.controller;
 
 import com.med.common.ApiResponse;
 import com.med.common.PageResult;
+import com.med.module.patient.dto.AddPatientDiseaseRequest;
 import com.med.module.patient.dto.CreatePatientRequest;
 import com.med.module.patient.dto.PatientQuery;
 import com.med.module.patient.service.PatientService;
+import com.med.module.patient.vo.PatientDiseaseVO;
 import com.med.module.patient.vo.PatientVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
 
 /**
  * 健康档案（F1）接口。
@@ -48,5 +53,25 @@ public class PatientController {
     @PostMapping
     public ApiResponse<PatientVO> create(@Valid @RequestBody CreatePatientRequest req) {
         return ApiResponse.ok(patientService.create(req));
+    }
+
+    @Operation(summary = "查询患者已登记病种（F1-02）")
+    @GetMapping("/{id}/diseases")
+    public ApiResponse<List<PatientDiseaseVO>> diseases(@PathVariable Long id) {
+        return ApiResponse.ok(patientService.diseases(id));
+    }
+
+    @Operation(summary = "登记病种（F1-02）", description = "同一病种重复登记会被拦截；返回登记后的完整病种列表")
+    @PostMapping("/{id}/diseases")
+    public ApiResponse<List<PatientDiseaseVO>> addDisease(@PathVariable Long id,
+                                                          @Valid @RequestBody AddPatientDiseaseRequest req) {
+        return ApiResponse.ok(patientService.addDisease(id, req));
+    }
+
+    @Operation(summary = "取消病种登记（F1-02）")
+    @DeleteMapping("/{id}/diseases/{diseaseId}")
+    public ApiResponse<List<PatientDiseaseVO>> removeDisease(@PathVariable Long id,
+                                                             @PathVariable Long diseaseId) {
+        return ApiResponse.ok(patientService.removeDisease(id, diseaseId));
     }
 }
