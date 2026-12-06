@@ -155,6 +155,41 @@ Check "disease on missing patient rejected" ($d4.Body.code -eq 40400) "code=$($d
 $dl = Get-Json "$BaseUrl/api/patients/$pid2/diseases" $auth
 Check "disease list returns 1" ($dl.Body.data.Count -eq 1) "count=$($dl.Body.data.Count)"
 
+Write-Host "`n=== 8. risk level (F1-03) ==="
+$rp = Post-Json "$BaseUrl/api/patients" (@{ name = "分层冒烟$suffix"; gender = "女"; birthday = "1950-03-03"; address = "自动化地址"; doctorId = 1; riskLevel = "高危" } | ConvertTo-Json -Compress) $auth
+Check "create patient for risk test" ($rp.Body.code -eq 0) ($rp.Body.message)
+$rid = $rp.Body.data.id
+
+$rs = Get-Json "$BaseUrl/api/patients/$rid/risk-suggestion" $auth
+Check "suggestion returns code=0" ($rs.Body.code -eq 0)
+Check "suggestion has 4 factors" ($rs.Body.data.factors.Count -eq 4) "count=$($rs.Body.data.factors.Count)"
+Check "suggestion score 0-100" ($rs.Body.data.totalScore -ge 0 -and $rs.Body.data.totalScore -le 100) "score=$($rs.Body.data.totalScore)"
+Check "suggestion level is valid" ($rs.Body.data.suggestedLevel -match '^(低危|中危|高危|极高危)$') "level=$($rs.Body.data.suggestedLevel)"
+
+$sugLevel = $rs.Body.data.suggestedLevel
+$adopt = Post-Json "$BaseUrl/api/patients/$rid/risk-level" (@{ riskLevel = $sugLevel } | ConvertTo-Json -Compress) $auth
+Check "adopt suggestion without reason ok" ($adopt.Body.code -eq 0) "code=$($adopt.Body.code) msg=$($adopt.Body.message)"
+Check "adopt writes auto reason" ($adopt.Body.data.reason -like "*采纳系统建议*") "reason=$($adopt.Body.data.reason)"
+
+$again = Post-Json "$BaseUrl/api/patients/$rid/risk-level" (@{ riskLevel = $sugLevel } | ConvertTo-Json -Compress) $auth
+Check "same level rejected" ($again.Body.code -ne 0) "code=$($again.Body.code)"
+
+$deviate = Post-Json "$BaseUrl/api/patients/$rid/risk-level" (@{ riskLevel = "极高危" } | ConvertTo-Json -Compress) $auth
+Check "deviate without reason rejected" ($deviate.Body.code -eq 40000) "code=$($deviate.Body.code)"
+
+$withReason = Post-Json "$BaseUrl/api/patients/$rid/risk-level" (@{ riskLevel = "极高危"; reason = "合并多种并发症，人工上调" } | ConvertTo-Json -Compress) $auth
+Check "deviate with reason ok" ($withReason.Body.code -eq 0) "code=$($withReason.Body.code)"
+Check "log records operator" ([bool]$withReason.Body.data.operator) "operator=$($withReason.Body.data.operator)"
+
+$bad = Post-Json "$BaseUrl/api/patients/$rid/risk-level" (@{ riskLevel = "超高危" } | ConvertTo-Json -Compress) $auth
+Check "invalid level rejected" ($bad.Body.code -ne 0) "code=$($bad.Body.code)"
+
+$his = Get-Json "$BaseUrl/api/patients/$rid/risk-logs" $auth
+Check "history has 2 logs" ($his.Body.data.Count -eq 2) "count=$($his.Body.data.Count)"
+
+$det2 = Get-Json "$BaseUrl/api/patients/$rid" $auth
+Check "patient level updated" ($det2.Body.data.riskLevel -eq "极高危") "level=$($det2.Body.data.riskLevel)"
+
 Write-Host ""
 Write-Host ("RESULT: " + $script:passCount + " passed, " + $script:failCount + " failed") -ForegroundColor Yellow
 if ($script:failCount -gt 0) { exit 1 } else { exit 0 }

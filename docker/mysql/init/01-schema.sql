@@ -167,6 +167,21 @@ CREATE TABLE IF NOT EXISTS education (
   KEY idx_edu_disease (disease_id, publish_status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='健康宣教表';
 
+CREATE TABLE IF NOT EXISTS risk_level_log (
+  id           BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
+  patient_id   BIGINT       NOT NULL COMMENT '患者ID',
+  from_level   VARCHAR(10)  DEFAULT NULL COMMENT '变更前分层',
+  to_level     VARCHAR(10)  NOT NULL COMMENT '变更后分层',
+  total_score  INT          DEFAULT NULL COMMENT '系统建议分（0-100）',
+  factor_json  VARCHAR(512) DEFAULT NULL COMMENT '评分依据摘要',
+  reason       VARCHAR(200) DEFAULT NULL COMMENT '变更原因',
+  operator     VARCHAR(32)  NOT NULL COMMENT '操作人姓名',
+  operator_id  BIGINT       DEFAULT NULL COMMENT '操作人ID',
+  created_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_rll_patient (patient_id, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='风险分层变更记录（F1-03）';
+
 CREATE TABLE IF NOT EXISTS sys_user (
   id          BIGINT      NOT NULL AUTO_INCREMENT COMMENT '用户ID',
   username    VARCHAR(32) NOT NULL COMMENT '登录账号',
