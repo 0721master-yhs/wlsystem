@@ -91,6 +91,7 @@ CREATE TABLE IF NOT EXISTS followup_plan (
   status         VARCHAR(10) NOT NULL DEFAULT '执行中',
   created_at     DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
+  UNIQUE KEY uk_plan_patient_disease_year (patient_id, disease_id, plan_year),
   KEY idx_plan_patient_year (patient_id, plan_year)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='随访计划表';
 
@@ -195,6 +196,46 @@ CREATE TABLE IF NOT EXISTS patient_family (
   PRIMARY KEY (id),
   KEY idx_family_patient (patient_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='患者家属关联（F1-04）';
+
+CREATE TABLE IF NOT EXISTS patient_access_grant (
+  id          BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
+  patient_id  BIGINT       NOT NULL COMMENT '患者ID',
+  user_id     BIGINT       NOT NULL COMMENT '被授权用户ID',
+  user_name   VARCHAR(32)  NOT NULL COMMENT '被授权用户姓名',
+  purpose     VARCHAR(100) NOT NULL COMMENT '调阅用途',
+  expire_at   DATETIME     NOT NULL COMMENT '授权到期时间',
+  created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_grant_patient_user (patient_id, user_id, expire_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='跨团队调阅授权（F1-05）';
+
+CREATE TABLE IF NOT EXISTS patient_access_log (
+  id          BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
+  patient_id  BIGINT       NOT NULL COMMENT '患者ID',
+  user_id     BIGINT       DEFAULT NULL COMMENT '调阅人ID',
+  user_name   VARCHAR(32)  NOT NULL COMMENT '调阅人姓名',
+  role_code   VARCHAR(20)  DEFAULT NULL COMMENT '调阅人角色',
+  team_name   VARCHAR(32)  DEFAULT NULL COMMENT '调阅人团队',
+  access_type VARCHAR(20)  NOT NULL COMMENT '调阅类型：团队内/跨团队授权/管理员',
+  purpose     VARCHAR(100) DEFAULT NULL COMMENT '用途（跨团队时有值）',
+  created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_log_patient (patient_id, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='档案调阅记录（F1-05）';
+
+CREATE TABLE IF NOT EXISTS followup_spec (
+  id          BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
+  disease_id  BIGINT       NOT NULL COMMENT '病种ID',
+  risk_level  VARCHAR(10)  NOT NULL COMMENT '风险分层',
+  freq_days   INT          NOT NULL COMMENT '随访间隔天数',
+  way         VARCHAR(20)  NOT NULL COMMENT '随访方式：门诊随访/电话随访/上门随访',
+  items       VARCHAR(200) DEFAULT NULL COMMENT '必查项目，顿号分隔',
+  enabled     TINYINT(1)   NOT NULL DEFAULT 1 COMMENT '是否启用',
+  updated_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_spec_disease_level (disease_id, risk_level)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='随访规范配置（F3-01）';
 
 CREATE TABLE IF NOT EXISTS sys_user (
   id          BIGINT      NOT NULL AUTO_INCREMENT COMMENT '用户ID',

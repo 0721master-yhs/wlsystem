@@ -26,6 +26,9 @@ public class PatientQuery {
     /** 签约医生 ID */
     private Long doctorId;
 
+    /** 团队范围（非管理员查询时由后端强制填入，F1-05 数据范围） */
+    private String teamName;
+
     public int pageSafe() {
         if (page == null || page < 1) {
             return 1;
