@@ -3,6 +3,8 @@ package com.med.module.patient.mapper;
 import com.med.module.patient.dto.PatientQuery;
 import com.med.module.patient.entity.Patient;
 import com.med.module.patient.entity.RiskLevelLog;
+import com.med.module.patient.vo.AccessGrantVO;
+import com.med.module.patient.vo.AccessLogVO;
 import com.med.module.patient.vo.MetricStatVO;
 import com.med.module.patient.vo.PatientFamilyVO;
 import com.med.module.patient.vo.PatientDiseaseVO;
@@ -109,4 +111,32 @@ public interface PatientMapper {
 
     /** 删除家属 */
     int deleteFamily(@Param("patientId") Long patientId, @Param("id") Long id);
+
+    // ---------- F1-05 调阅授权 ----------
+
+    /** 某患者的全部授权（含已过期） */
+    List<AccessGrantVO> selectGrants(@Param("patientId") Long patientId);
+
+    /** 当前用户对该患者的有效授权（未过期） */
+    AccessGrantVO selectValidGrant(@Param("patientId") Long patientId,
+                                   @Param("userId") Long userId);
+
+    /** 新增授权 */
+    int insertGrant(@Param("patientId") Long patientId,
+                    @Param("userId") Long userId,
+                    @Param("userName") String userName,
+                    @Param("purpose") String purpose,
+                    @Param("expireAt") java.time.LocalDateTime expireAt);
+
+    /** 调阅记录（最近 50 条） */
+    List<AccessLogVO> selectAccessLogs(@Param("patientId") Long patientId);
+
+    /** 写调阅记录 */
+    int insertAccessLog(@Param("patientId") Long patientId,
+                        @Param("userId") Long userId,
+                        @Param("userName") String userName,
+                        @Param("roleCode") String roleCode,
+                        @Param("teamName") String teamName,
+                        @Param("accessType") String accessType,
+                        @Param("purpose") String purpose);
 }

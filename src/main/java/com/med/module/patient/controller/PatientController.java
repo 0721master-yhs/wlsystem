@@ -8,6 +8,8 @@ import com.med.module.patient.dto.PatientQuery;
 import com.med.module.patient.service.PatientService;
 import com.med.module.patient.vo.PatientDiseaseVO;
 import com.med.module.patient.vo.PatientVO;
+import com.med.security.LoginUser;
+import com.med.security.UserContext;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -39,6 +41,11 @@ public class PatientController {
             description = "支持按姓名/档案号关键字、风险分层、状态、签约医生筛选；page 从 1 开始，size 最大 100")
     @GetMapping
     public ApiResponse<PageResult<PatientVO>> page(PatientQuery query) {
+        // 非管理员只能看到本团队的档案（F1-05 数据范围）；管理员可看全部
+        LoginUser user = UserContext.require();
+        if (!"ADMIN".equalsIgnoreCase(user.role())) {
+            query.setTeamName(user.team());
+        }
         return ApiResponse.ok(patientService.page(query));
     }
 

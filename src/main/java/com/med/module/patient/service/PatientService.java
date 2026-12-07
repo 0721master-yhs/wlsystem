@@ -29,9 +29,11 @@ public class PatientService {
     private static final String DEFAULT_STATUS = "在管";
 
     private final PatientMapper patientMapper;
+    private final AccessService accessService;
 
-    public PatientService(PatientMapper patientMapper) {
+    public PatientService(PatientMapper patientMapper, AccessService accessService) {
         this.patientMapper = patientMapper;
+        this.accessService = accessService;
     }
 
     /**
@@ -55,7 +57,16 @@ public class PatientService {
         return PageResult.of(total, page, size, list);
     }
 
+    /**
+     * 查看档案详情：先做调阅范围校验（F1-05），通过后写一条调阅记录。
+     */
     public PatientVO detail(Long id) {
+        accessService.checkAndLog(id);
+        return view(id);
+    }
+
+    /** 不做调阅校验、不记日志的读取（建档回显等内部场景使用） */
+    public PatientVO view(Long id) {
         PatientVO vo = patientMapper.selectById(id);
         if (vo == null) {
             throw new BizException(ResultCode.NOT_FOUND.code(), "档案不存在或已删除");
@@ -110,7 +121,7 @@ public class PatientService {
         if (!diseaseIds.isEmpty()) {
             patientMapper.insertDiseases(patient.getId(), diseaseIds);
         }
-        return detail(patient.getId());
+        return view(patient.getId());
     }
 
     /** 查询患者已登记病种（F1-02） */
