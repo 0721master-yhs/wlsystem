@@ -1,0 +1,107 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.med.module.edu.mapper.EduMaterialMapper">
+
+    <!-- 列表查询条件，selectPage 与 countPage 共用，保证分页口径一致 -->
+    <sql id="whereClause">
+        <where>
+            <if test="q.keyword != null and q.keyword != ''">
+                AND m.title LIKE CONCAT('%', #{q.keyword}, '%')
+            </if>
+            <if test="q.diseaseId != null">
+                AND m.disease_id = #{q.diseaseId}
+            </if>
+            <if test="q.materialType != null and q.materialType != ''">
+                AND m.material_type = #{q.materialType}
+            </if>
+            <if test="q.publishStatus != null and q.publishStatus != ''">
+                AND m.publish_status = #{q.publishStatus}
+            </if>
+        </where>
+    </sql>
+
+    <sql id="baseColumns">
+        m.id,
+        m.title,
+        m.disease_id    AS diseaseId,
+        d.disease_name  AS diseaseName,
+        m.material_type AS materialType,
+        m.read_level    AS readLevel,
+        m.publish_status AS publishStatus,
+        m.content,
+        m.creator_id    AS creatorId,
+        u.real_name     AS creatorName,
+        m.created_at    AS createdAt
+    </sql>
+
+    <select id="selectPage" resultType="com.med.module.edu.vo.MaterialVO">
+        SELECT <include refid="baseColumns"/>
+        FROM edu_material m
+        LEFT JOIN disease d ON d.id = m.disease_id
+        LEFT JOIN sys_user u ON u.id = m.creator_id
+        <include refid="whereClause"/>
+        ORDER BY m.created_at DESC, m.id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countPage" resultType="long">
+        SELECT COUNT(1)
+        FROM edu_material m
+        <include refid="whereClause"/>
+    </select>
+
+    <select id="selectById" resultType="com.med.module.edu.vo.MaterialVO">
+        SELECT <include refid="baseColumns"/>
+        FROM edu_material m
+        LEFT JOIN disease d ON d.id = m.disease_id
+        LEFT JOIN sys_user u ON u.id = m.creator_id
+        WHERE m.id = #{id}
+    </select>
+
+    <insert id="insert" parameterType="com.med.module.edu.entity.EduMaterial"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO edu_material (title, disease_id, material_type, read_level,
+                                  publish_status, content, creator_id)
+        VALUES (#{title}, #{diseaseId}, #{materialType}, #{readLevel},
+                #{publishStatus}, #{content}, #{creatorId})
+    </insert>
+
+    <update id="update">
+        UPDATE edu_material
+        SET title         = #{m.title},
+            disease_id    = #{m.diseaseId},
+            material_type = #{m.materialType},
+            read_level    = #{m.readLevel},
+            content       = #{m.content}
+        WHERE id = #{id}
+    </update>
+
+    <!-- 带前置状态条件的状态推进，天然阻止回退与跳转 -->
+    <update id="updateStatus">
+        UPDATE edu_material
+        SET publish_status = #{to}
+        WHERE id = #{id} AND publish_status = #{from}
+    </update>
+
+    <delete id="deleteById">
+        DELETE FROM edu_material WHERE id = #{id}
+    </delete>
+
+    <select id="countDisease" resultType="int">
+        SELECT COUNT(1) FROM disease WHERE id = #{diseaseId} AND status = '启用'
+    </select>
+
+    <select id="countByStatus" resultType="map">
+        SELECT publish_status AS statusKey, COUNT(1) AS cnt
+        FROM edu_material
+        GROUP BY publish_status
+    </select>
+
+    <select id="countByType" resultType="map">
+        SELECT material_type AS typeKey, COUNT(1) AS cnt
+        FROM edu_material
+        GROUP BY material_type
+    </select>
+
+</mapper>
