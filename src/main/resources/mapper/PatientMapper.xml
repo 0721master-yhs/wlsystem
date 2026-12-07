@@ -130,4 +130,53 @@
         WHERE patient_id = #{patientId} AND disease_id = #{diseaseId}
     </delete>
 
+    <!-- ========== F1-03 风险分层 ========== -->
+
+    <select id="selectMetricStat" resultType="com.med.module.patient.vo.MetricStatVO">
+        SELECT COUNT(1)                                            AS total,
+               COALESCE(SUM(CASE WHEN abnormal_flag = 1 THEN 1 ELSE 0 END), 0) AS abnormal,
+               MAX(measure_date)                                   AS lastMeasureDate
+        FROM health_metric
+        WHERE patient_id = #{patientId}
+          AND measure_date &gt;= DATE_SUB(CURDATE(), INTERVAL #{days} DAY)
+    </select>
+
+    <select id="countComplications" resultType="int">
+        SELECT COUNT(1)
+        FROM patient_disease
+        WHERE patient_id = #{patientId}
+          AND complication IS NOT NULL
+          AND complication &lt;&gt; ''
+    </select>
+
+    <select id="selectWorstAdherence" resultType="string">
+        SELECT adherence_level
+        FROM medication
+        WHERE patient_id = #{patientId}
+          AND adherence_level IS NOT NULL
+        ORDER BY FIELD(adherence_level, '不服药', '间断', '规律')
+        LIMIT 1
+    </select>
+
+    <update id="updateRiskLevel">
+        UPDATE patient SET risk_level = #{riskLevel} WHERE id = #{id}
+    </update>
+
+    <insert id="insertRiskLog" parameterType="com.med.module.patient.entity.RiskLevelLog"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO risk_level_log (patient_id, from_level, to_level, total_score,
+                                    factor_json, reason, operator, operator_id)
+        VALUES (#{patientId}, #{fromLevel}, #{toLevel}, #{totalScore},
+                #{factorJson}, #{reason}, #{operator}, #{operatorId})
+    </insert>
+
+    <select id="selectRiskLogs" resultType="com.med.module.patient.vo.RiskLevelLogVO">
+        SELECT id, patient_id AS patientId, from_level AS fromLevel, to_level AS toLevel,
+               total_score AS totalScore, reason, operator, created_at AS createdAt
+        FROM risk_level_log
+        WHERE patient_id = #{patientId}
+        ORDER BY id DESC
+        LIMIT 20
+    </select>
+
 </mapper>

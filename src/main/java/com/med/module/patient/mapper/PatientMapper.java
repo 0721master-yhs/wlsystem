@@ -2,8 +2,11 @@ package com.med.module.patient.mapper;
 
 import com.med.module.patient.dto.PatientQuery;
 import com.med.module.patient.entity.Patient;
+import com.med.module.patient.entity.RiskLevelLog;
+import com.med.module.patient.vo.MetricStatVO;
 import com.med.module.patient.vo.PatientDiseaseVO;
 import com.med.module.patient.vo.PatientVO;
+import com.med.module.patient.vo.RiskLevelLogVO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
@@ -56,4 +59,25 @@ public interface PatientMapper {
     /** 取消患者某个病种登记 */
     int deletePatientDisease(@Param("patientId") Long patientId,
                              @Param("diseaseId") Long diseaseId);
+
+    // ---------- F1-03 风险分层 ----------
+
+    /** 近 N 天指标统计：测量次数、异常次数、最近测量日期 */
+    MetricStatVO selectMetricStat(@Param("patientId") Long patientId,
+                                  @Param("days") int days);
+
+    /** 有并发症描述的已登记病种数量 */
+    int countComplications(@Param("patientId") Long patientId);
+
+    /** 取最差依从性等级（不服药 > 间断 > 规律），无用药记录返回 null */
+    String selectWorstAdherence(@Param("patientId") Long patientId);
+
+    /** 更新患者风险分层 */
+    int updateRiskLevel(@Param("id") Long id, @Param("riskLevel") String riskLevel);
+
+    /** 写入分层变更记录 */
+    int insertRiskLog(RiskLevelLog log);
+
+    /** 查询分层变更历史（最近 20 条） */
+    List<RiskLevelLogVO> selectRiskLogs(@Param("patientId") Long patientId);
 }
