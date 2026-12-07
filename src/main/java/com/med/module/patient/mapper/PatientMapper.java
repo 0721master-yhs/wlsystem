@@ -2,7 +2,14 @@ package com.med.module.patient.mapper;
 
 import com.med.module.patient.dto.PatientQuery;
 import com.med.module.patient.entity.Patient;
+import com.med.module.patient.entity.RiskLevelLog;
+import com.med.module.patient.vo.AccessGrantVO;
+import com.med.module.patient.vo.AccessLogVO;
+import com.med.module.patient.vo.MetricStatVO;
+import com.med.module.patient.vo.PatientFamilyVO;
+import com.med.module.patient.vo.PatientDiseaseVO;
 import com.med.module.patient.vo.PatientVO;
+import com.med.module.patient.vo.RiskLevelLogVO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
@@ -42,4 +49,94 @@ public interface PatientMapper {
 
     /** 校验病种 ID 是否都存在 */
     int countDiseases(@Param("diseaseIds") List<Long> diseaseIds);
+
+    /** 查询某患者已登记的病种（含病种名称、确诊日期、并发症） */
+    List<PatientDiseaseVO> selectDiseasesByPatient(@Param("patientId") Long patientId);
+
+    /** 为患者登记单个病种 */
+    int insertPatientDisease(@Param("patientId") Long patientId,
+                             @Param("diseaseId") Long diseaseId,
+                             @Param("confirmedAt") LocalDate confirmedAt,
+                             @Param("complication") String complication);
+
+    /** 取消患者某个病种登记 */
+    int deletePatientDisease(@Param("patientId") Long patientId,
+                             @Param("diseaseId") Long diseaseId);
+
+    // ---------- F1-03 风险分层 ----------
+
+    /** 近 N 天指标统计：测量次数、异常次数、最近测量日期 */
+    MetricStatVO selectMetricStat(@Param("patientId") Long patientId,
+                                  @Param("days") int days);
+
+    /** 有并发症描述的已登记病种数量 */
+    int countComplications(@Param("patientId") Long patientId);
+
+    /** 取最差依从性等级（不服药 > 间断 > 规律），无用药记录返回 null */
+    String selectWorstAdherence(@Param("patientId") Long patientId);
+
+    /** 更新患者风险分层 */
+    int updateRiskLevel(@Param("id") Long id, @Param("riskLevel") String riskLevel);
+
+    /** 写入分层变更记录 */
+    int insertRiskLog(RiskLevelLog log);
+
+    /** 查询分层变更历史（最近 20 条） */
+    List<RiskLevelLogVO> selectRiskLogs(@Param("patientId") Long patientId);
+
+    // ---------- F1-04 家庭成员 ----------
+
+    /** 某患者的家属列表 */
+    List<PatientFamilyVO> selectFamilies(@Param("patientId") Long patientId);
+
+    /** 家属数量（限制上限用） */
+    int countFamilies(@Param("patientId") Long patientId);
+
+    /** 新增家属 */
+    int insertFamily(@Param("patientId") Long patientId,
+                     @Param("name") String name,
+                     @Param("relation") String relation,
+                     @Param("phone") String phone,
+                     @Param("isCaregiver") Integer isCaregiver,
+                     @Param("authorized") Integer authorized,
+                     @Param("remark") String remark);
+
+    /** 修改家属授权 / 联系信息 */
+    int updateFamily(@Param("patientId") Long patientId,
+                     @Param("id") Long id,
+                     @Param("phone") String phone,
+                     @Param("isCaregiver") Integer isCaregiver,
+                     @Param("authorized") Integer authorized,
+                     @Param("remark") String remark);
+
+    /** 删除家属 */
+    int deleteFamily(@Param("patientId") Long patientId, @Param("id") Long id);
+
+    // ---------- F1-05 调阅授权 ----------
+
+    /** 某患者的全部授权（含已过期） */
+    List<AccessGrantVO> selectGrants(@Param("patientId") Long patientId);
+
+    /** 当前用户对该患者的有效授权（未过期） */
+    AccessGrantVO selectValidGrant(@Param("patientId") Long patientId,
+                                   @Param("userId") Long userId);
+
+    /** 新增授权 */
+    int insertGrant(@Param("patientId") Long patientId,
+                    @Param("userId") Long userId,
+                    @Param("userName") String userName,
+                    @Param("purpose") String purpose,
+                    @Param("expireAt") java.time.LocalDateTime expireAt);
+
+    /** 调阅记录（最近 50 条） */
+    List<AccessLogVO> selectAccessLogs(@Param("patientId") Long patientId);
+
+    /** 写调阅记录 */
+    int insertAccessLog(@Param("patientId") Long patientId,
+                        @Param("userId") Long userId,
+                        @Param("userName") String userName,
+                        @Param("roleCode") String roleCode,
+                        @Param("teamName") String teamName,
+                        @Param("accessType") String accessType,
+                        @Param("purpose") String purpose);
 }

@@ -43,6 +43,27 @@ function Post-Json([string]$url, [string]$json, [hashtable]$headers) {
     }
 }
 
+function Put-Json([string]$url, [string]$json, [hashtable]$headers) {
+    $bytes = [Text.Encoding]::UTF8.GetBytes($json)
+    try {
+        $resp = Invoke-WebRequest -UseBasicParsing -Uri $url -Method Put -ContentType "application/json; charset=utf-8" `
+            -Body $bytes -Headers $headers -TimeoutSec 15
+        return @{ Status = [int]$resp.StatusCode; Body = ($resp.Content | ConvertFrom-Json) }
+    } catch {
+        $status = 0
+        $body = $null
+        try { $status = [int]$_.Exception.Response.StatusCode } catch { }
+        try {
+            $stream = $_.Exception.Response.GetResponseStream()
+            if ($stream) {
+                $reader = New-Object IO.StreamReader($stream, [Text.Encoding]::UTF8)
+                $text = $reader.ReadToEnd()
+                if ($text) { $body = $text | ConvertFrom-Json }
+            }
+        } catch { }
+        return @{ Status = $status; Body = $body }
+    }
+}
 function Get-Json([string]$url, [hashtable]$headers) {
     try {
         $resp = Invoke-WebRequest -UseBasicParsing -Uri $url -Headers $headers -TimeoutSec 15
@@ -133,6 +154,163 @@ Check "empty result total=0" ($none.Body.data.total -eq 0) "total=$($none.Body.d
 
 $missing = Get-Json "$BaseUrl/api/patients/999999" $auth
 Check "missing id returns business error" ($missing.Body.code -eq 40400) "code=$($missing.Body.code)"
+
+Write-Host "`n=== 7. disease (F1-02) ==="
+$dp = Post-Json "$BaseUrl/api/patients" (@{ name = "病种测试$suffix"; gender = "女"; birthday = "1968-08-08"; address = "自动化地址"; doctorId = 1 } | ConvertTo-Json -Compress) $auth
+Check "create patient for disease test" ($dp.Body.code -eq 0) ($dp.Body.message)
+$pid2 = $dp.Body.data.id
+
+$d1 = Post-Json "$BaseUrl/api/patients/$pid2/diseases" (@{ diseaseId = 1; confirmedAt = "2019-01-01"; complication = "无" } | ConvertTo-Json -Compress) $auth
+Check "add disease -> 1 item" ($d1.Body.data.Count -eq 1) "count=$($d1.Body.data.Count)"
+Check "add disease echoes name" ($d1.Body.data[0].diseaseName -like "*高血压*") "name=$($d1.Body.data[0].diseaseName)"
+
+$d2 = Post-Json "$BaseUrl/api/patients/$pid2/diseases" (@{ diseaseId = 1 } | ConvertTo-Json -Compress) $auth
+Check "duplicate disease rejected" ($d2.Body.code -ne 0) "code=$($d2.Body.code)"
+
+$d3 = Post-Json "$BaseUrl/api/patients/$pid2/diseases" (@{ diseaseId = 999 } | ConvertTo-Json -Compress) $auth
+Check "invalid disease rejected" ($d3.Body.code -ne 0) "code=$($d3.Body.code)"
+
+$d4 = Post-Json "$BaseUrl/api/patients/999999/diseases" (@{ diseaseId = 1 } | ConvertTo-Json -Compress) $auth
+Check "disease on missing patient rejected" ($d4.Body.code -eq 40400) "code=$($d4.Body.code)"
+
+$dl = Get-Json "$BaseUrl/api/patients/$pid2/diseases" $auth
+Check "disease list returns 1" ($dl.Body.data.Count -eq 1) "count=$($dl.Body.data.Count)"
+
+Write-Host "`n=== 8. risk level (F1-03) ==="
+$rp = Post-Json "$BaseUrl/api/patients" (@{ name = "分层冒烟$suffix"; gender = "女"; birthday = "1950-03-03"; address = "自动化地址"; doctorId = 1; riskLevel = "高危" } | ConvertTo-Json -Compress) $auth
+Check "create patient for risk test" ($rp.Body.code -eq 0) ($rp.Body.message)
+$rid = $rp.Body.data.id
+
+$rs = Get-Json "$BaseUrl/api/patients/$rid/risk-suggestion" $auth
+Check "suggestion returns code=0" ($rs.Body.code -eq 0)
+Check "suggestion has 4 factors" ($rs.Body.data.factors.Count -eq 4) "count=$($rs.Body.data.factors.Count)"
+Check "suggestion score 0-100" ($rs.Body.data.totalScore -ge 0 -and $rs.Body.data.totalScore -le 100) "score=$($rs.Body.data.totalScore)"
+Check "suggestion level is valid" ($rs.Body.data.suggestedLevel -match '^(低危|中危|高危|极高危)$') "level=$($rs.Body.data.suggestedLevel)"
+
+$sugLevel = $rs.Body.data.suggestedLevel
+$adopt = Post-Json "$BaseUrl/api/patients/$rid/risk-level" (@{ riskLevel = $sugLevel } | ConvertTo-Json -Compress) $auth
+Check "adopt suggestion without reason ok" ($adopt.Body.code -eq 0) "code=$($adopt.Body.code) msg=$($adopt.Body.message)"
+Check "adopt writes auto reason" ($adopt.Body.data.reason -like "*采纳系统建议*") "reason=$($adopt.Body.data.reason)"
+
+$again = Post-Json "$BaseUrl/api/patients/$rid/risk-level" (@{ riskLevel = $sugLevel } | ConvertTo-Json -Compress) $auth
+Check "same level rejected" ($again.Body.code -ne 0) "code=$($again.Body.code)"
+
+$deviate = Post-Json "$BaseUrl/api/patients/$rid/risk-level" (@{ riskLevel = "极高危" } | ConvertTo-Json -Compress) $auth
+Check "deviate without reason rejected" ($deviate.Body.code -eq 40000) "code=$($deviate.Body.code)"
+
+$withReason = Post-Json "$BaseUrl/api/patients/$rid/risk-level" (@{ riskLevel = "极高危"; reason = "合并多种并发症，人工上调" } | ConvertTo-Json -Compress) $auth
+Check "deviate with reason ok" ($withReason.Body.code -eq 0) "code=$($withReason.Body.code)"
+Check "log records operator" ([bool]$withReason.Body.data.operator) "operator=$($withReason.Body.data.operator)"
+
+$bad = Post-Json "$BaseUrl/api/patients/$rid/risk-level" (@{ riskLevel = "超高危" } | ConvertTo-Json -Compress) $auth
+Check "invalid level rejected" ($bad.Body.code -ne 0) "code=$($bad.Body.code)"
+
+$his = Get-Json "$BaseUrl/api/patients/$rid/risk-logs" $auth
+Check "history has 2 logs" ($his.Body.data.Count -eq 2) "count=$($his.Body.data.Count)"
+
+$det2 = Get-Json "$BaseUrl/api/patients/$rid" $auth
+Check "patient level updated" ($det2.Body.data.riskLevel -eq "极高危") "level=$($det2.Body.data.riskLevel)"
+
+Write-Host "`n=== 9. family (F1-04) ==="
+$fp = Post-Json "$BaseUrl/api/patients" (@{ name = "家属冒烟$suffix"; gender = "女"; birthday = "1955-01-01"; address = "自动化地址"; doctorId = 1 } | ConvertTo-Json -Compress) $auth
+Check "create patient for family test" ($fp.Body.code -eq 0) ($fp.Body.message)
+$fpid = $fp.Body.data.id
+
+$f1 = Post-Json "$BaseUrl/api/patients/$fpid/families" (@{ name = "女儿A"; relation = "子女"; phone = "13800001111"; authorized = 1 } | ConvertTo-Json -Compress) $auth
+Check "add authorized family" ($f1.Body.code -eq 0 -and $f1.Body.data.Count -eq 1) "count=$($f1.Body.data.Count)"
+Check "family echoes relation" ($f1.Body.data[0].relation -eq "子女") "relation=$($f1.Body.data[0].relation)"
+
+$f2 = Post-Json "$BaseUrl/api/patients/$fpid/families" (@{ name = "儿子B"; relation = "子女"; isCaregiver = 1; authorized = 0 } | ConvertTo-Json -Compress) $auth
+Check "caregiver without auth rejected" ($f2.Body.code -eq 40000) "code=$($f2.Body.code)"
+
+$f3 = Post-Json "$BaseUrl/api/patients/$fpid/families" (@{ name = "儿子C"; relation = "子女"; phone = "123" } | ConvertTo-Json -Compress) $auth
+Check "bad phone rejected" ($f3.Status -eq 400) "status=$($f3.Status)"
+
+$f4 = Post-Json "$BaseUrl/api/patients/$fpid/families" (@{ name = "朋友D"; relation = "朋友" } | ConvertTo-Json -Compress) $auth
+Check "bad relation rejected" ($f4.Status -eq 400) "status=$($f4.Status)"
+
+$fidFirst = $f1.Body.data[0].id
+$fl = Get-Json "$BaseUrl/api/patients/$fpid/families" $auth
+Check "family list returns 1" ($fl.Body.data.Count -eq 1) "count=$($fl.Body.data.Count)"
+
+$fu = Put-Json "$BaseUrl/api/patients/$fpid/families/$fidFirst" (@{ authorized = 0; remark = "撤回授权" } | ConvertTo-Json -Compress) $auth
+Check "revoke authorized ok" ($fu.Body.code -eq 0) "code=$($fu.Body.code)"
+
+Write-Host "`n=== 10. access (F1-05) ==="
+$ap = Post-Json "$BaseUrl/api/patients" (@{ name = "调阅冒烟$suffix"; gender = "男"; birthday = "1950-01-01"; address = "自动化地址"; doctorId = 1 } | ConvertTo-Json -Compress) $auth
+Check "create patient for access test" ($ap.Body.code -eq 0) ($ap.Body.message)
+$apid = $ap.Body.data.id
+
+$ac = Get-Json "$BaseUrl/api/patients/$apid/access-check" $auth
+Check "admin can access" ($ac.Body.data.canAccess -eq $true) "canAccess=$($ac.Body.data.canAccess)"
+Check "admin flag true" ($ac.Body.data.admin -eq $true)
+
+# 跨团队账号（杨涛：二团队）
+$cross = Post-Json "$BaseUrl/api/auth/login" (@{ username = "yangtao"; password = "123456" } | ConvertTo-Json -Compress) @{}
+Check "cross-team login ok" ($cross.Body.code -eq 0)
+$crossAuth = @{ Authorization = "Bearer $($cross.Body.data.token)" }
+
+$deny = Get-Json "$BaseUrl/api/patients/$apid/access-check" $crossAuth
+Check "cross-team denied before grant" ($deny.Body.data.canAccess -eq $false) "canAccess=$($deny.Body.data.canAccess)"
+Check "deny reason mentions authorization" ($deny.Body.data.reason -like "*授权*") "reason=$($deny.Body.data.reason)"
+
+$denyDetail = Get-Json "$BaseUrl/api/patients/$apid" $crossAuth
+Check "cross-team detail blocked" ($denyDetail.Body.code -eq 40300) "code=$($denyDetail.Body.code)"
+
+$grant = Post-Json "$BaseUrl/api/patients/$apid/access-grants" (@{ purpose = "冒烟跨团队会诊"; hours = 2 } | ConvertTo-Json -Compress) $crossAuth
+Check "grant created" ($grant.Body.code -eq 0) "code=$($grant.Body.code)"
+Check "grant is valid" ($grant.Body.data.valid -eq $true)
+
+$allow = Get-Json "$BaseUrl/api/patients/$apid/access-check" $crossAuth
+Check "cross-team allowed after grant" ($allow.Body.data.canAccess -eq $true) "canAccess=$($allow.Body.data.canAccess)"
+
+$detailOk = Get-Json "$BaseUrl/api/patients/$apid" $crossAuth
+Check "cross-team detail allowed after grant" ($detailOk.Body.code -eq 0) "code=$($detailOk.Body.code)"
+
+$logs = Get-Json "$BaseUrl/api/patients/$apid/access-logs" $auth
+Check "access log written" ($logs.Body.data.Count -ge 1) "count=$($logs.Body.data.Count)"
+$grantLog = $logs.Body.data | Where-Object { $_.accessType -eq "跨团队授权" }
+Check "log type is cross-team" ($null -ne $grantLog) "types=$(($logs.Body.data | ForEach-Object { $_.accessType }) -join ',')"
+Check "log keeps purpose" ($grantLog.purpose -like "*会诊*") "purpose=$($grantLog.purpose)"
+
+# 同团队无需授权
+$same = Post-Json "$BaseUrl/api/auth/login" (@{ username = "tangxin"; password = "123456" } | ConvertTo-Json -Compress) @{}
+$sameAuth = @{ Authorization = "Bearer $($same.Body.data.token)" }
+$sameCheck = Get-Json "$BaseUrl/api/patients/$apid/access-check" $sameAuth
+Check "same team can access" ($sameCheck.Body.data.canAccess -eq $true) "reason=$($sameCheck.Body.data.reason)"
+$sameGrant = Post-Json "$BaseUrl/api/patients/$apid/access-grants" (@{ purpose = "无意义" } | ConvertTo-Json -Compress) $sameAuth
+Check "same team grant rejected" ($sameGrant.Body.code -eq 40000) "code=$($sameGrant.Body.code)"
+
+Write-Host "`n=== 11. followup spec & plan (F3-01/F3-02) ==="
+$sp = Get-Json "$BaseUrl/api/followup/specs" $auth
+Check "spec list returns items" ($sp.Body.data.Count -ge 1) "count=$($sp.Body.data.Count)"
+Check "spec has freqText" ([bool]$sp.Body.data[0].freqText) "freqText=$($sp.Body.data[0].freqText)"
+
+$target = $sp.Body.data[0]
+$upd = Put-Json "$BaseUrl/api/followup/specs/$($target.id)" (@{ freqDays = 30; way = "电话随访"; items = "血压" } | ConvertTo-Json -Compress) $auth
+Check "update spec ok" ($upd.Body.code -eq 0) "code=$($upd.Body.code)"
+Check "spec freqDays updated" ($upd.Body.data.freqDays -eq 30) "freqDays=$($upd.Body.data.freqDays)"
+
+$badSpec = Put-Json "$BaseUrl/api/followup/specs/$($target.id)" (@{ freqDays = 3 } | ConvertTo-Json -Compress) $auth
+Check "invalid freq rejected" ($badSpec.Status -eq 400) "status=$($badSpec.Status)"
+# 还原
+$null = Put-Json "$BaseUrl/api/followup/specs/$($target.id)" (@{ freqDays = $target.freqDays; way = $target.way; items = $target.items } | ConvertTo-Json -Compress) $auth
+
+$gen1 = Post-Json "$BaseUrl/api/followup/plans/generate?year=2026" "" $auth
+Check "generate plans ok" ($gen1.Body.code -eq 0) "code=$($gen1.Body.code)"
+Check "generate scanned patients" ($gen1.Body.data.scanned -ge 1) "scanned=$($gen1.Body.data.scanned)"
+
+$gen2 = Post-Json "$BaseUrl/api/followup/plans/generate?year=2026" "" $auth
+Check "generate is idempotent (no new)" ($gen2.Body.data.created -eq 0) "created=$($gen2.Body.data.created)"
+Check "second run updates existing" ($gen2.Body.data.updated -ge 1) "updated=$($gen2.Body.data.updated)"
+
+$pl = Get-Json "$BaseUrl/api/followup/plans?size=50&planYear=2026" $auth
+Check "plan list returns rows" ($pl.Body.data.total -ge 1) "total=$($pl.Body.data.total)"
+Check "plan has nextDate" ([bool]$pl.Body.data.list[0].nextDate) "nextDate=$($pl.Body.data.list[0].nextDate)"
+Check "plan has freqText" ([bool]$pl.Body.data.list[0].freqText) "freqText=$($pl.Body.data.list[0].freqText)"
+
+$crossPlans = Get-Json "$BaseUrl/api/followup/plans?size=50" $crossAuth
+Check "plan list scoped by team" ($crossPlans.Body.data.total -eq 0) "total=$($crossPlans.Body.data.total)"
 
 Write-Host ""
 Write-Host ("RESULT: " + $script:passCount + " passed, " + $script:failCount + " failed") -ForegroundColor Yellow

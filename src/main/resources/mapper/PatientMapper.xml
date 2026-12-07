@@ -19,6 +19,9 @@
             <if test="q.doctorId != null">
                 AND p.doctor_id = #{q.doctorId}
             </if>
+            <if test="q.teamName != null and q.teamName != ''">
+                AND d.team_name = #{q.teamName}
+            </if>
         </where>
     </sql>
 
@@ -39,6 +42,7 @@
         p.address,
         p.doctor_id  AS doctorId,
         d.name       AS doctorName,
+        d.team_name  AS doctorTeam,
         p.risk_level AS riskLevel,
         p.sign_flag  AS signFlag,
         p.status,
@@ -58,6 +62,7 @@
     <select id="countPage" resultType="long">
         SELECT COUNT(1)
         FROM patient p
+        LEFT JOIN doctor d ON d.id = p.doctor_id
         <include refid="whereClause"/>
     </select>
 
@@ -106,5 +111,151 @@
             #{id}
         </foreach>
     </select>
+
+    <select id="selectDiseasesByPatient" resultType="com.med.module.patient.vo.PatientDiseaseVO">
+        SELECT pd.id,
+               pd.disease_id   AS diseaseId,
+               s.disease_code  AS diseaseCode,
+               s.disease_name  AS diseaseName,
+               pd.confirmed_at AS confirmedAt,
+               pd.complication
+        FROM patient_disease pd
+        JOIN disease s ON s.id = pd.disease_id
+        WHERE pd.patient_id = #{patientId}
+        ORDER BY pd.id
+    </select>
+
+    <insert id="insertPatientDisease">
+        INSERT INTO patient_disease (patient_id, disease_id, confirmed_at, complication)
+        VALUES (#{patientId}, #{diseaseId}, #{confirmedAt}, #{complication})
+    </insert>
+
+    <delete id="deletePatientDisease">
+        DELETE FROM patient_disease
+        WHERE patient_id = #{patientId} AND disease_id = #{diseaseId}
+    </delete>
+
+    <!-- ========== F1-03 风险分层 ========== -->
+
+    <select id="selectMetricStat" resultType="com.med.module.patient.vo.MetricStatVO">
+        SELECT COUNT(1)                                            AS total,
+               COALESCE(SUM(CASE WHEN abnormal_flag = 1 THEN 1 ELSE 0 END), 0) AS abnormal,
+               MAX(measure_date)                                   AS lastMeasureDate
+        FROM health_metric
+        WHERE patient_id = #{patientId}
+          AND measure_date &gt;= DATE_SUB(CURDATE(), INTERVAL #{days} DAY)
+    </select>
+
+    <select id="countComplications" resultType="int">
+        SELECT COUNT(1)
+        FROM patient_disease
+        WHERE patient_id = #{patientId}
+          AND complication IS NOT NULL
+          AND complication &lt;&gt; ''
+    </select>
+
+    <select id="selectWorstAdherence" resultType="string">
+        SELECT adherence_level
+        FROM medication
+        WHERE patient_id = #{patientId}
+          AND adherence_level IS NOT NULL
+        ORDER BY FIELD(adherence_level, '不服药', '间断', '规律')
+        LIMIT 1
+    </select>
+
+    <update id="updateRiskLevel">
+        UPDATE patient SET risk_level = #{riskLevel} WHERE id = #{id}
+    </update>
+
+    <insert id="insertRiskLog" parameterType="com.med.module.patient.entity.RiskLevelLog"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO risk_level_log (patient_id, from_level, to_level, total_score,
+                                    factor_json, reason, operator, operator_id)
+        VALUES (#{patientId}, #{fromLevel}, #{toLevel}, #{totalScore},
+                #{factorJson}, #{reason}, #{operator}, #{operatorId})
+    </insert>
+
+    <select id="selectRiskLogs" resultType="com.med.module.patient.vo.RiskLevelLogVO">
+        SELECT id, patient_id AS patientId, from_level AS fromLevel, to_level AS toLevel,
+               total_score AS totalScore, reason, operator, created_at AS createdAt
+        FROM risk_level_log
+        WHERE patient_id = #{patientId}
+        ORDER BY id DESC
+        LIMIT 20
+    </select>
+
+    <!-- ========== F1-04 家庭成员 ========== -->
+
+    <select id="selectFamilies" resultType="com.med.module.patient.vo.PatientFamilyVO">
+        SELECT id, patient_id AS patientId, name, relation, phone,
+               is_caregiver AS isCaregiver, authorized, remark, created_at AS createdAt
+        FROM patient_family
+        WHERE patient_id = #{patientId}
+        ORDER BY is_caregiver DESC, id
+    </select>
+
+    <select id="countFamilies" resultType="int">
+        SELECT COUNT(1) FROM patient_family WHERE patient_id = #{patientId}
+    </select>
+
+    <insert id="insertFamily">
+        INSERT INTO patient_family (patient_id, name, relation, phone, is_caregiver, authorized, remark)
+        VALUES (#{patientId}, #{name}, #{relation}, #{phone}, #{isCaregiver}, #{authorized}, #{remark})
+    </insert>
+
+    <update id="updateFamily">
+        UPDATE patient_family
+        SET phone = #{phone},
+            is_caregiver = #{isCaregiver},
+            authorized = #{authorized},
+            remark = #{remark}
+        WHERE id = #{id} AND patient_id = #{patientId}
+    </update>
+
+    <delete id="deleteFamily">
+        DELETE FROM patient_family WHERE id = #{id} AND patient_id = #{patientId}
+    </delete>
+
+    <!-- ========== F1-05 调阅授权 ========== -->
+
+    <select id="selectGrants" resultType="com.med.module.patient.vo.AccessGrantVO">
+        SELECT id, patient_id AS patientId, user_id AS userId, user_name AS userName,
+               purpose, expire_at AS expireAt, created_at AS createdAt
+        FROM patient_access_grant
+        WHERE patient_id = #{patientId}
+        ORDER BY id DESC
+        LIMIT 20
+    </select>
+
+    <select id="selectValidGrant" resultType="com.med.module.patient.vo.AccessGrantVO">
+        SELECT id, patient_id AS patientId, user_id AS userId, user_name AS userName,
+               purpose, expire_at AS expireAt, created_at AS createdAt
+        FROM patient_access_grant
+        WHERE patient_id = #{patientId}
+          AND user_id = #{userId}
+          AND expire_at &gt; NOW()
+        ORDER BY expire_at DESC
+        LIMIT 1
+    </select>
+
+    <insert id="insertGrant">
+        INSERT INTO patient_access_grant (patient_id, user_id, user_name, purpose, expire_at)
+        VALUES (#{patientId}, #{userId}, #{userName}, #{purpose}, #{expireAt})
+    </insert>
+
+    <select id="selectAccessLogs" resultType="com.med.module.patient.vo.AccessLogVO">
+        SELECT id, patient_id AS patientId, user_id AS userId, user_name AS userName,
+               role_code AS roleCode, team_name AS teamName, access_type AS accessType,
+               purpose, created_at AS createdAt
+        FROM patient_access_log
+        WHERE patient_id = #{patientId}
+        ORDER BY id DESC
+        LIMIT 50
+    </select>
+
+    <insert id="insertAccessLog">
+        INSERT INTO patient_access_log (patient_id, user_id, user_name, role_code, team_name, access_type, purpose)
+        VALUES (#{patientId}, #{userId}, #{userName}, #{roleCode}, #{teamName}, #{accessType}, #{purpose})
+    </insert>
 
 </mapper>

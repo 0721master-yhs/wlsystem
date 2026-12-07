@@ -3,10 +3,12 @@ package com.med.module.patient.service;
 import com.med.common.BizException;
 import com.med.common.PageResult;
 import com.med.common.ResultCode;
+import com.med.module.patient.dto.AddPatientDiseaseRequest;
 import com.med.module.patient.dto.CreatePatientRequest;
 import com.med.module.patient.dto.PatientQuery;
 import com.med.module.patient.entity.Patient;
 import com.med.module.patient.mapper.PatientMapper;
+import com.med.module.patient.vo.PatientDiseaseVO;
 import com.med.module.patient.vo.PatientVO;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -27,9 +29,11 @@ public class PatientService {
     private static final String DEFAULT_STATUS = "在管";
 
     private final PatientMapper patientMapper;
+    private final AccessService accessService;
 
-    public PatientService(PatientMapper patientMapper) {
+    public PatientService(PatientMapper patientMapper, AccessService accessService) {
         this.patientMapper = patientMapper;
+        this.accessService = accessService;
     }
 
     /**
@@ -53,7 +57,16 @@ public class PatientService {
         return PageResult.of(total, page, size, list);
     }
 
+    /**
+     * 查看档案详情：先做调阅范围校验（F1-05），通过后写一条调阅记录。
+     */
     public PatientVO detail(Long id) {
+        accessService.checkAndLog(id);
+        return view(id);
+    }
+
+    /** 不做调阅校验、不记日志的读取（建档回显等内部场景使用） */
+    public PatientVO view(Long id) {
         PatientVO vo = patientMapper.selectById(id);
         if (vo == null) {
             throw new BizException(ResultCode.NOT_FOUND.code(), "档案不存在或已删除");
@@ -108,11 +121,48 @@ public class PatientService {
         if (!diseaseIds.isEmpty()) {
             patientMapper.insertDiseases(patient.getId(), diseaseIds);
         }
-        return detail(patient.getId());
+        return view(patient.getId());
     }
 
-    /** 档案号规则：PT-年份-4 位序号，如 PT-2026-0001 */
-    private String nextPatientNo() {
+    /** 查询患者已登记病种（F1-02） */
+    public List<PatientDiseaseVO> diseases(Long patientId) {
+        requirePatient(patientId);
+        return patientMapper.selectDiseasesByPatient(patientId);
+    }
+
+    /** 登记一个病种，重复登记给出明确提示 */
+    @Transactional
+    public List<PatientDiseaseVO> addDisease(Long patientId, AddPatientDiseaseRequest req) {
+        requirePatient(patientId);
+        if (patientMapper.countDiseases(List.of(req.getDiseaseId())) == 0) {
+            throw new BizException(ResultCode.PARAM_ERROR.code(), "病种不存在或已停用");
+        }
+        try {
+            patientMapper.insertPatientDisease(patientId, req.getDiseaseId(),
+                    req.getConfirmedAt(), req.getComplication());
+        } catch (DuplicateKeyException ex) {
+            throw new BizException("该患者已登记此病种，请勿重复登记");
+        }
+        return patientMapper.selectDiseasesByPatient(patientId);
+    }
+
+    /** 取消病种登记 */
+    @Transactional
+    public List<PatientDiseaseVO> removeDisease(Long patientId, Long diseaseId) {
+        requirePatient(patientId);
+        if (patientMapper.deletePatientDisease(patientId, diseaseId) == 0) {
+            throw new BizException(ResultCode.NOT_FOUND.code(), "该患者未登记此病种");
+        }
+        return patientMapper.selectDiseasesByPatient(patientId);
+    }
+
+    private void requirePatient(Long patientId) {
+        if (patientMapper.selectById(patientId) == null) {
+            throw new BizException(ResultCode.NOT_FOUND.code(), "档案不存在或已删除");
+        }
+    }
+
+    /** 档案号规则：PT-年份-4 位序号，如 PT-2026-0001 */    private String nextPatientNo() {
         String prefix = "PT-" + LocalDate.now().getYear() + "-";
         String max = patientMapper.selectMaxNo(prefix);
         int seq = 1;

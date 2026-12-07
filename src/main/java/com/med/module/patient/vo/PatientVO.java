@@ -24,6 +24,9 @@ public class PatientVO {
     private Long doctorId;
     private String doctorName;
 
+    /** 签约医生所属团队，用于调阅范围校验（F1-05） */
+    private String doctorTeam;
+
     /** 已登记病种名称，多病种用顿号连接，如「高血压、2 型糖尿病」 */
     private String diseaseNames;
 
