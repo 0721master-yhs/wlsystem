@@ -281,6 +281,37 @@ Check "same team can access" ($sameCheck.Body.data.canAccess -eq $true) "reason=
 $sameGrant = Post-Json "$BaseUrl/api/patients/$apid/access-grants" (@{ purpose = "无意义" } | ConvertTo-Json -Compress) $sameAuth
 Check "same team grant rejected" ($sameGrant.Body.code -eq 40000) "code=$($sameGrant.Body.code)"
 
+Write-Host "`n=== 11. followup spec & plan (F3-01/F3-02) ==="
+$sp = Get-Json "$BaseUrl/api/followup/specs" $auth
+Check "spec list returns items" ($sp.Body.data.Count -ge 1) "count=$($sp.Body.data.Count)"
+Check "spec has freqText" ([bool]$sp.Body.data[0].freqText) "freqText=$($sp.Body.data[0].freqText)"
+
+$target = $sp.Body.data[0]
+$upd = Put-Json "$BaseUrl/api/followup/specs/$($target.id)" (@{ freqDays = 30; way = "电话随访"; items = "血压" } | ConvertTo-Json -Compress) $auth
+Check "update spec ok" ($upd.Body.code -eq 0) "code=$($upd.Body.code)"
+Check "spec freqDays updated" ($upd.Body.data.freqDays -eq 30) "freqDays=$($upd.Body.data.freqDays)"
+
+$badSpec = Put-Json "$BaseUrl/api/followup/specs/$($target.id)" (@{ freqDays = 3 } | ConvertTo-Json -Compress) $auth
+Check "invalid freq rejected" ($badSpec.Status -eq 400) "status=$($badSpec.Status)"
+# 还原
+$null = Put-Json "$BaseUrl/api/followup/specs/$($target.id)" (@{ freqDays = $target.freqDays; way = $target.way; items = $target.items } | ConvertTo-Json -Compress) $auth
+
+$gen1 = Post-Json "$BaseUrl/api/followup/plans/generate?year=2026" "" $auth
+Check "generate plans ok" ($gen1.Body.code -eq 0) "code=$($gen1.Body.code)"
+Check "generate scanned patients" ($gen1.Body.data.scanned -ge 1) "scanned=$($gen1.Body.data.scanned)"
+
+$gen2 = Post-Json "$BaseUrl/api/followup/plans/generate?year=2026" "" $auth
+Check "generate is idempotent (no new)" ($gen2.Body.data.created -eq 0) "created=$($gen2.Body.data.created)"
+Check "second run updates existing" ($gen2.Body.data.updated -ge 1) "updated=$($gen2.Body.data.updated)"
+
+$pl = Get-Json "$BaseUrl/api/followup/plans?size=50&planYear=2026" $auth
+Check "plan list returns rows" ($pl.Body.data.total -ge 1) "total=$($pl.Body.data.total)"
+Check "plan has nextDate" ([bool]$pl.Body.data.list[0].nextDate) "nextDate=$($pl.Body.data.list[0].nextDate)"
+Check "plan has freqText" ([bool]$pl.Body.data.list[0].freqText) "freqText=$($pl.Body.data.list[0].freqText)"
+
+$crossPlans = Get-Json "$BaseUrl/api/followup/plans?size=50" $crossAuth
+Check "plan list scoped by team" ($crossPlans.Body.data.total -eq 0) "total=$($crossPlans.Body.data.total)"
+
 Write-Host ""
 Write-Host ("RESULT: " + $script:passCount + " passed, " + $script:failCount + " failed") -ForegroundColor Yellow
 if ($script:failCount -gt 0) { exit 1 } else { exit 0 }

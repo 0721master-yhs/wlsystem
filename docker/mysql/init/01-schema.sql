@@ -91,6 +91,7 @@ CREATE TABLE IF NOT EXISTS followup_plan (
   status         VARCHAR(10) NOT NULL DEFAULT '执行中',
   created_at     DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
+  UNIQUE KEY uk_plan_patient_disease_year (patient_id, disease_id, plan_year),
   KEY idx_plan_patient_year (patient_id, plan_year)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='随访计划表';
 
@@ -221,6 +222,20 @@ CREATE TABLE IF NOT EXISTS patient_access_log (
   PRIMARY KEY (id),
   KEY idx_log_patient (patient_id, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='档案调阅记录（F1-05）';
+
+CREATE TABLE IF NOT EXISTS followup_spec (
+  id          BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
+  disease_id  BIGINT       NOT NULL COMMENT '病种ID',
+  risk_level  VARCHAR(10)  NOT NULL COMMENT '风险分层',
+  freq_days   INT          NOT NULL COMMENT '随访间隔天数',
+  way         VARCHAR(20)  NOT NULL COMMENT '随访方式：门诊随访/电话随访/上门随访',
+  items       VARCHAR(200) DEFAULT NULL COMMENT '必查项目，顿号分隔',
+  enabled     TINYINT(1)   NOT NULL DEFAULT 1 COMMENT '是否启用',
+  updated_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_spec_disease_level (disease_id, risk_level)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='随访规范配置（F3-01）';
 
 CREATE TABLE IF NOT EXISTS sys_user (
   id          BIGINT      NOT NULL AUTO_INCREMENT COMMENT '用户ID',
