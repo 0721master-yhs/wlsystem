@@ -236,6 +236,51 @@ Check "family list returns 1" ($fl.Body.data.Count -eq 1) "count=$($fl.Body.data
 $fu = Put-Json "$BaseUrl/api/patients/$fpid/families/$fidFirst" (@{ authorized = 0; remark = "撤回授权" } | ConvertTo-Json -Compress) $auth
 Check "revoke authorized ok" ($fu.Body.code -eq 0) "code=$($fu.Body.code)"
 
+Write-Host "`n=== 10. access (F1-05) ==="
+$ap = Post-Json "$BaseUrl/api/patients" (@{ name = "调阅冒烟$suffix"; gender = "男"; birthday = "1950-01-01"; address = "自动化地址"; doctorId = 1 } | ConvertTo-Json -Compress) $auth
+Check "create patient for access test" ($ap.Body.code -eq 0) ($ap.Body.message)
+$apid = $ap.Body.data.id
+
+$ac = Get-Json "$BaseUrl/api/patients/$apid/access-check" $auth
+Check "admin can access" ($ac.Body.data.canAccess -eq $true) "canAccess=$($ac.Body.data.canAccess)"
+Check "admin flag true" ($ac.Body.data.admin -eq $true)
+
+# 跨团队账号（杨涛：二团队）
+$cross = Post-Json "$BaseUrl/api/auth/login" (@{ username = "yangtao"; password = "123456" } | ConvertTo-Json -Compress) @{}
+Check "cross-team login ok" ($cross.Body.code -eq 0)
+$crossAuth = @{ Authorization = "Bearer $($cross.Body.data.token)" }
+
+$deny = Get-Json "$BaseUrl/api/patients/$apid/access-check" $crossAuth
+Check "cross-team denied before grant" ($deny.Body.data.canAccess -eq $false) "canAccess=$($deny.Body.data.canAccess)"
+Check "deny reason mentions authorization" ($deny.Body.data.reason -like "*授权*") "reason=$($deny.Body.data.reason)"
+
+$denyDetail = Get-Json "$BaseUrl/api/patients/$apid" $crossAuth
+Check "cross-team detail blocked" ($denyDetail.Body.code -eq 40300) "code=$($denyDetail.Body.code)"
+
+$grant = Post-Json "$BaseUrl/api/patients/$apid/access-grants" (@{ purpose = "冒烟跨团队会诊"; hours = 2 } | ConvertTo-Json -Compress) $crossAuth
+Check "grant created" ($grant.Body.code -eq 0) "code=$($grant.Body.code)"
+Check "grant is valid" ($grant.Body.data.valid -eq $true)
+
+$allow = Get-Json "$BaseUrl/api/patients/$apid/access-check" $crossAuth
+Check "cross-team allowed after grant" ($allow.Body.data.canAccess -eq $true) "canAccess=$($allow.Body.data.canAccess)"
+
+$detailOk = Get-Json "$BaseUrl/api/patients/$apid" $crossAuth
+Check "cross-team detail allowed after grant" ($detailOk.Body.code -eq 0) "code=$($detailOk.Body.code)"
+
+$logs = Get-Json "$BaseUrl/api/patients/$apid/access-logs" $auth
+Check "access log written" ($logs.Body.data.Count -ge 1) "count=$($logs.Body.data.Count)"
+$grantLog = $logs.Body.data | Where-Object { $_.accessType -eq "跨团队授权" }
+Check "log type is cross-team" ($null -ne $grantLog) "types=$(($logs.Body.data | ForEach-Object { $_.accessType }) -join ',')"
+Check "log keeps purpose" ($grantLog.purpose -like "*会诊*") "purpose=$($grantLog.purpose)"
+
+# 同团队无需授权
+$same = Post-Json "$BaseUrl/api/auth/login" (@{ username = "tangxin"; password = "123456" } | ConvertTo-Json -Compress) @{}
+$sameAuth = @{ Authorization = "Bearer $($same.Body.data.token)" }
+$sameCheck = Get-Json "$BaseUrl/api/patients/$apid/access-check" $sameAuth
+Check "same team can access" ($sameCheck.Body.data.canAccess -eq $true) "reason=$($sameCheck.Body.data.reason)"
+$sameGrant = Post-Json "$BaseUrl/api/patients/$apid/access-grants" (@{ purpose = "无意义" } | ConvertTo-Json -Compress) $sameAuth
+Check "same team grant rejected" ($sameGrant.Body.code -eq 40000) "code=$($sameGrant.Body.code)"
+
 Write-Host ""
 Write-Host ("RESULT: " + $script:passCount + " passed, " + $script:failCount + " failed") -ForegroundColor Yellow
 if ($script:failCount -gt 0) { exit 1 } else { exit 0 }

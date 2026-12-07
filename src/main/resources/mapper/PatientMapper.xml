@@ -19,6 +19,9 @@
             <if test="q.doctorId != null">
                 AND p.doctor_id = #{q.doctorId}
             </if>
+            <if test="q.teamName != null and q.teamName != ''">
+                AND d.team_name = #{q.teamName}
+            </if>
         </where>
     </sql>
 
@@ -39,6 +42,7 @@
         p.address,
         p.doctor_id  AS doctorId,
         d.name       AS doctorName,
+        d.team_name  AS doctorTeam,
         p.risk_level AS riskLevel,
         p.sign_flag  AS signFlag,
         p.status,
@@ -58,6 +62,7 @@
     <select id="countPage" resultType="long">
         SELECT COUNT(1)
         FROM patient p
+        LEFT JOIN doctor d ON d.id = p.doctor_id
         <include refid="whereClause"/>
     </select>
 
@@ -210,5 +215,47 @@
     <delete id="deleteFamily">
         DELETE FROM patient_family WHERE id = #{id} AND patient_id = #{patientId}
     </delete>
+
+    <!-- ========== F1-05 调阅授权 ========== -->
+
+    <select id="selectGrants" resultType="com.med.module.patient.vo.AccessGrantVO">
+        SELECT id, patient_id AS patientId, user_id AS userId, user_name AS userName,
+               purpose, expire_at AS expireAt, created_at AS createdAt
+        FROM patient_access_grant
+        WHERE patient_id = #{patientId}
+        ORDER BY id DESC
+        LIMIT 20
+    </select>
+
+    <select id="selectValidGrant" resultType="com.med.module.patient.vo.AccessGrantVO">
+        SELECT id, patient_id AS patientId, user_id AS userId, user_name AS userName,
+               purpose, expire_at AS expireAt, created_at AS createdAt
+        FROM patient_access_grant
+        WHERE patient_id = #{patientId}
+          AND user_id = #{userId}
+          AND expire_at &gt; NOW()
+        ORDER BY expire_at DESC
+        LIMIT 1
+    </select>
+
+    <insert id="insertGrant">
+        INSERT INTO patient_access_grant (patient_id, user_id, user_name, purpose, expire_at)
+        VALUES (#{patientId}, #{userId}, #{userName}, #{purpose}, #{expireAt})
+    </insert>
+
+    <select id="selectAccessLogs" resultType="com.med.module.patient.vo.AccessLogVO">
+        SELECT id, patient_id AS patientId, user_id AS userId, user_name AS userName,
+               role_code AS roleCode, team_name AS teamName, access_type AS accessType,
+               purpose, created_at AS createdAt
+        FROM patient_access_log
+        WHERE patient_id = #{patientId}
+        ORDER BY id DESC
+        LIMIT 50
+    </select>
+
+    <insert id="insertAccessLog">
+        INSERT INTO patient_access_log (patient_id, user_id, user_name, role_code, team_name, access_type, purpose)
+        VALUES (#{patientId}, #{userId}, #{userName}, #{roleCode}, #{teamName}, #{accessType}, #{purpose})
+    </insert>
 
 </mapper>
