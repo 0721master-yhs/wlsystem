@@ -182,6 +182,20 @@ CREATE TABLE IF NOT EXISTS risk_level_log (
   KEY idx_rll_patient (patient_id, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='风险分层变更记录（F1-03）';
 
+CREATE TABLE IF NOT EXISTS patient_family (
+  id            BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
+  patient_id    BIGINT       NOT NULL COMMENT '患者ID',
+  name          VARCHAR(32)  NOT NULL COMMENT '家属姓名',
+  relation      VARCHAR(10)  NOT NULL COMMENT '与患者关系：配偶/子女/父母/其他',
+  phone         VARCHAR(20)  DEFAULT NULL COMMENT '联系电话',
+  is_caregiver  TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '是否主要照护人',
+  authorized    TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '是否授权接收提醒并代为反馈',
+  remark        VARCHAR(128) DEFAULT NULL COMMENT '备注',
+  created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_family_patient (patient_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='患者家属关联（F1-04）';
+
 CREATE TABLE IF NOT EXISTS sys_user (
   id          BIGINT      NOT NULL AUTO_INCREMENT COMMENT '用户ID',
   username    VARCHAR(32) NOT NULL COMMENT '登录账号',
