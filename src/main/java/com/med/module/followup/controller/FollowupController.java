@@ -1,0 +1,69 @@
+package com.med.module.followup.controller;
+
+import com.med.common.ApiResponse;
+import com.med.common.PageResult;
+import com.med.module.followup.dto.UpdateSpecRequest;
+import com.med.module.followup.service.FollowupService;
+import com.med.module.followup.vo.GenerateResultVO;
+import com.med.module.followup.vo.PlanVO;
+import com.med.module.followup.vo.SpecVO;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+
+/**
+ * 随访规范（F3-01）与随访计划（F3-02）。
+ */
+@Tag(name = "随访计划")
+@RestController
+@RequestMapping("/api/followup")
+public class FollowupController {
+
+    private final FollowupService followupService;
+
+    public FollowupController(FollowupService followupService) {
+        this.followupService = followupService;
+    }
+
+    @Operation(summary = "随访规范列表（F3-01）", description = "可按病种、分层过滤；返回带频次文案")
+    @GetMapping("/specs")
+    public ApiResponse<List<SpecVO>> specs(@RequestParam(required = false) Long diseaseId,
+                                           @RequestParam(required = false) String riskLevel) {
+        return ApiResponse.ok(followupService.specs(diseaseId, riskLevel));
+    }
+
+    @Operation(summary = "修改随访规范（F3-01）", description = "调整间隔天数、随访方式、必查项目或启用状态")
+    @PutMapping("/specs/{id}")
+    public ApiResponse<SpecVO> updateSpec(@PathVariable Long id,
+                                          @Valid @RequestBody UpdateSpecRequest req) {
+        return ApiResponse.ok(followupService.updateSpec(id, req));
+    }
+
+    @Operation(summary = "按规范生成年度随访计划（F3-02）",
+            description = "按患者分层 + 病种规范计算下次随访日期；同患者+病种+年度幂等更新")
+    @PostMapping("/plans/generate")
+    public ApiResponse<GenerateResultVO> generate(@RequestParam(required = false) Integer year,
+                                                  @RequestParam(required = false) Long patientId) {
+        return ApiResponse.ok(followupService.generate(year, patientId));
+    }
+
+    @Operation(summary = "随访计划列表（F3-02）")
+    @GetMapping("/plans")
+    public ApiResponse<PageResult<PlanVO>> plans(@RequestParam(required = false) String keyword,
+                                                 @RequestParam(required = false) String planYear,
+                                                 @RequestParam(required = false) String status,
+                                                 @RequestParam(required = false) Integer page,
+                                                 @RequestParam(required = false) Integer size) {
+        return ApiResponse.ok(followupService.plans(keyword, planYear, status, page, size));
+    }
+}
