@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.med.module.edu.mapper.EduPushMapper">
+
+    <!-- 接收人口径：在管患者 ∩ 已登记资料适用病种（TC-F7-03 仅推给适用病种） -->
+    <select id="selectRecipients" resultType="com.med.module.edu.vo.PushRecipientVO">
+        SELECT p.id         AS patientId,
+               p.patient_no AS patientNo,
+               p.name
+        FROM edu_material m
+        JOIN patient_disease pd ON pd.disease_id = m.disease_id
+        JOIN patient p          ON p.id = pd.patient_id AND p.status = '在管'
+        WHERE m.id = #{materialId}
+        ORDER BY p.patient_no
+    </select>
+
+    <insert id="insertBatch">
+        INSERT INTO edu_push_record (push_id, material_id, patient_id, status)
+        VALUES
+        <foreach collection="recipients" item="r" separator=",">
+            (#{pushId}, #{materialId}, #{r.patientId}, 'UNREAD')
+        </foreach>
+    </insert>
+
+    <select id="countByMonth" resultType="long">
+        SELECT COUNT(1)
+        FROM edu_push_record
+        WHERE DATE_FORMAT(pushed_at, '%Y-%m') = #{month}
+    </select>
+
+</mapper>
