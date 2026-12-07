@@ -4,6 +4,7 @@ import com.med.module.patient.dto.PatientQuery;
 import com.med.module.patient.entity.Patient;
 import com.med.module.patient.entity.RiskLevelLog;
 import com.med.module.patient.vo.MetricStatVO;
+import com.med.module.patient.vo.PatientFamilyVO;
 import com.med.module.patient.vo.PatientDiseaseVO;
 import com.med.module.patient.vo.PatientVO;
 import com.med.module.patient.vo.RiskLevelLogVO;
@@ -80,4 +81,32 @@ public interface PatientMapper {
 
     /** 查询分层变更历史（最近 20 条） */
     List<RiskLevelLogVO> selectRiskLogs(@Param("patientId") Long patientId);
+
+    // ---------- F1-04 家庭成员 ----------
+
+    /** 某患者的家属列表 */
+    List<PatientFamilyVO> selectFamilies(@Param("patientId") Long patientId);
+
+    /** 家属数量（限制上限用） */
+    int countFamilies(@Param("patientId") Long patientId);
+
+    /** 新增家属 */
+    int insertFamily(@Param("patientId") Long patientId,
+                     @Param("name") String name,
+                     @Param("relation") String relation,
+                     @Param("phone") String phone,
+                     @Param("isCaregiver") Integer isCaregiver,
+                     @Param("authorized") Integer authorized,
+                     @Param("remark") String remark);
+
+    /** 修改家属授权 / 联系信息 */
+    int updateFamily(@Param("patientId") Long patientId,
+                     @Param("id") Long id,
+                     @Param("phone") String phone,
+                     @Param("isCaregiver") Integer isCaregiver,
+                     @Param("authorized") Integer authorized,
+                     @Param("remark") String remark);
+
+    /** 删除家属 */
+    int deleteFamily(@Param("patientId") Long patientId, @Param("id") Long id);
 }

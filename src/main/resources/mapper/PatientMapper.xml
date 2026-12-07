@@ -179,4 +179,36 @@
         LIMIT 20
     </select>
 
+    <!-- ========== F1-04 家庭成员 ========== -->
+
+    <select id="selectFamilies" resultType="com.med.module.patient.vo.PatientFamilyVO">
+        SELECT id, patient_id AS patientId, name, relation, phone,
+               is_caregiver AS isCaregiver, authorized, remark, created_at AS createdAt
+        FROM patient_family
+        WHERE patient_id = #{patientId}
+        ORDER BY is_caregiver DESC, id
+    </select>
+
+    <select id="countFamilies" resultType="int">
+        SELECT COUNT(1) FROM patient_family WHERE patient_id = #{patientId}
+    </select>
+
+    <insert id="insertFamily">
+        INSERT INTO patient_family (patient_id, name, relation, phone, is_caregiver, authorized, remark)
+        VALUES (#{patientId}, #{name}, #{relation}, #{phone}, #{isCaregiver}, #{authorized}, #{remark})
+    </insert>
+
+    <update id="updateFamily">
+        UPDATE patient_family
+        SET phone = #{phone},
+            is_caregiver = #{isCaregiver},
+            authorized = #{authorized},
+            remark = #{remark}
+        WHERE id = #{id} AND patient_id = #{patientId}
+    </update>
+
+    <delete id="deleteFamily">
+        DELETE FROM patient_family WHERE id = #{id} AND patient_id = #{patientId}
+    </delete>
+
 </mapper>

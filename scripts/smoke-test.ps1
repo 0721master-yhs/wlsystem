@@ -43,6 +43,27 @@ function Post-Json([string]$url, [string]$json, [hashtable]$headers) {
     }
 }
 
+function Put-Json([string]$url, [string]$json, [hashtable]$headers) {
+    $bytes = [Text.Encoding]::UTF8.GetBytes($json)
+    try {
+        $resp = Invoke-WebRequest -UseBasicParsing -Uri $url -Method Put -ContentType "application/json; charset=utf-8" `
+            -Body $bytes -Headers $headers -TimeoutSec 15
+        return @{ Status = [int]$resp.StatusCode; Body = ($resp.Content | ConvertFrom-Json) }
+    } catch {
+        $status = 0
+        $body = $null
+        try { $status = [int]$_.Exception.Response.StatusCode } catch { }
+        try {
+            $stream = $_.Exception.Response.GetResponseStream()
+            if ($stream) {
+                $reader = New-Object IO.StreamReader($stream, [Text.Encoding]::UTF8)
+                $text = $reader.ReadToEnd()
+                if ($text) { $body = $text | ConvertFrom-Json }
+            }
+        } catch { }
+        return @{ Status = $status; Body = $body }
+    }
+}
 function Get-Json([string]$url, [hashtable]$headers) {
     try {
         $resp = Invoke-WebRequest -UseBasicParsing -Uri $url -Headers $headers -TimeoutSec 15
@@ -189,6 +210,31 @@ Check "history has 2 logs" ($his.Body.data.Count -eq 2) "count=$($his.Body.data.
 
 $det2 = Get-Json "$BaseUrl/api/patients/$rid" $auth
 Check "patient level updated" ($det2.Body.data.riskLevel -eq "极高危") "level=$($det2.Body.data.riskLevel)"
+
+Write-Host "`n=== 9. family (F1-04) ==="
+$fp = Post-Json "$BaseUrl/api/patients" (@{ name = "家属冒烟$suffix"; gender = "女"; birthday = "1955-01-01"; address = "自动化地址"; doctorId = 1 } | ConvertTo-Json -Compress) $auth
+Check "create patient for family test" ($fp.Body.code -eq 0) ($fp.Body.message)
+$fpid = $fp.Body.data.id
+
+$f1 = Post-Json "$BaseUrl/api/patients/$fpid/families" (@{ name = "女儿A"; relation = "子女"; phone = "13800001111"; authorized = 1 } | ConvertTo-Json -Compress) $auth
+Check "add authorized family" ($f1.Body.code -eq 0 -and $f1.Body.data.Count -eq 1) "count=$($f1.Body.data.Count)"
+Check "family echoes relation" ($f1.Body.data[0].relation -eq "子女") "relation=$($f1.Body.data[0].relation)"
+
+$f2 = Post-Json "$BaseUrl/api/patients/$fpid/families" (@{ name = "儿子B"; relation = "子女"; isCaregiver = 1; authorized = 0 } | ConvertTo-Json -Compress) $auth
+Check "caregiver without auth rejected" ($f2.Body.code -eq 40000) "code=$($f2.Body.code)"
+
+$f3 = Post-Json "$BaseUrl/api/patients/$fpid/families" (@{ name = "儿子C"; relation = "子女"; phone = "123" } | ConvertTo-Json -Compress) $auth
+Check "bad phone rejected" ($f3.Status -eq 400) "status=$($f3.Status)"
+
+$f4 = Post-Json "$BaseUrl/api/patients/$fpid/families" (@{ name = "朋友D"; relation = "朋友" } | ConvertTo-Json -Compress) $auth
+Check "bad relation rejected" ($f4.Status -eq 400) "status=$($f4.Status)"
+
+$fidFirst = $f1.Body.data[0].id
+$fl = Get-Json "$BaseUrl/api/patients/$fpid/families" $auth
+Check "family list returns 1" ($fl.Body.data.Count -eq 1) "count=$($fl.Body.data.Count)"
+
+$fu = Put-Json "$BaseUrl/api/patients/$fpid/families/$fidFirst" (@{ authorized = 0; remark = "撤回授权" } | ConvertTo-Json -Compress) $auth
+Check "revoke authorized ok" ($fu.Body.code -eq 0) "code=$($fu.Body.code)"
 
 Write-Host ""
 Write-Host ("RESULT: " + $script:passCount + " passed, " + $script:failCount + " failed") -ForegroundColor Yellow
