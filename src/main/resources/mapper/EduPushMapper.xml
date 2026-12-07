@@ -29,4 +29,11 @@
         WHERE DATE_FORMAT(pushed_at, '%Y-%m') = #{month}
     </select>
 
+    <!-- F7-05 效果评估锚点：该资料最早一次推送时间 -->
+    <select id="selectFirstPushedAt" resultType="java.time.LocalDateTime">
+        SELECT MIN(pushed_at)
+        FROM edu_push_record
+        WHERE material_id = #{materialId}
+    </select>
+
 </mapper>
