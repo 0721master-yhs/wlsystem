@@ -6,6 +6,8 @@ import com.med.module.followup.dto.TaskCompleteRequest;
 import com.med.module.followup.mapper.FollowupTaskMapper;
 import com.med.module.followup.vo.AttachmentVO;
 import com.med.module.followup.vo.LastRecordVO;
+import com.med.module.followup.vo.ScriptVO;
+import com.med.module.followup.vo.SummaryDraftVO;
 import com.med.module.followup.vo.TaskExecuteVO;
 import com.med.module.followup.vo.TaskVO;
 import org.springframework.beans.factory.annotation.Value;
@@ -153,5 +155,65 @@ public class FollowupExecuteService {
             return List.of("本次血压测量值", "是否按时服药、有无漏服", "有无头晕、头痛等症状");
         }
         return List.of("本次关键指标", "用药与漏服情况", "症状变化");
+    }
+
+    /** 话术提纲（F4-04，TC-F4-04）：规则引擎生成，含上次结论回顾与本次核实项，可编辑 */
+    public ScriptVO script(Long taskId) {
+        TaskVO task = requireTask(taskId);
+        LastRecordVO last = taskMapper.findLastRecordByPatient(task.getPatientId());
+        StringBuilder sb = new StringBuilder();
+        sb.append("【随访话术提纲】").append(task.getPatientName()).append("（").append(task.getRiskLevel()).append("）\n\n");
+        sb.append("一、开场\n")
+          .append("您好，我是").append(task.getExecutorName() == null ? "签约团队" : task.getExecutorName())
+          .append("，您的家庭医生团队随访人员。现在方便花两分钟做个随访吗？\n\n");
+        sb.append("二、上次随访结论回顾\n");
+        if (last != null) {
+            sb.append(last.getFollowupDate()).append(" ").append(last.getFollowupWay())
+              .append("，服药依从性为「").append(last.getCompliance()).append("」。")
+              .append(StringUtils.hasText(last.getMetricSummary()) ? "当时指标：" + last.getMetricSummary() + "。" : "")
+              .append("\n");
+        } else {
+            sb.append("本次为首次随访，先了解您最近的健康情况和用药安排。\n");
+        }
+        sb.append("\n三、本次需核实\n");
+        List<String> checklist = checklistOf(task.getDiseaseName());
+        for (int i = 0; i < checklist.size(); i++) {
+            sb.append(i + 1).append(". ").append(checklist.get(i)).append("\n");
+        }
+        sb.append("\n四、结束语\n")
+          .append("感谢您的配合。请按医嘱规律服药，如有不舒服随时联系我们的团队。\n");
+        sb.append("（话术提纲由智能生成，可自行编辑调整）");
+
+        ScriptVO vo = new ScriptVO();
+        vo.setTaskId(taskId);
+        vo.setScriptText(sb.toString());
+        vo.setGeneratedAt(LocalDateTime.now());
+        return vo;
+    }
+
+    /** 摘要草稿（F4-04，TC-F4-05）：基于已填表单生成，仅返回文本不入档 */
+    public SummaryDraftVO draftSummary(Long taskId, TaskCompleteRequest req) {
+        TaskVO task = requireTask(taskId);
+        String way = StringUtils.hasText(req.getFollowupWay()) ? req.getFollowupWay() : "随访";
+        String compliance = StringUtils.hasText(req.getCompliance()) ? req.getCompliance() : "未评估";
+        StringBuilder sb = new StringBuilder();
+        sb.append(LocalDate.now()).append(" ").append(way).append("随访：患者").append(task.getPatientName())
+          .append("（").append(task.getRiskLevel()).append("），本次服药依从性为「").append(compliance).append("」。\n");
+        if (StringUtils.hasText(req.getContent())) {
+            sb.append("随访要点：").append(req.getContent().trim()).append("\n");
+        }
+        sb.append("本次指标：").append(StringUtils.hasText(req.getMetricSummary()) ? req.getMetricSummary() : "—")
+          .append("；用药情况：").append(StringUtils.hasText(req.getMedicationDesc()) ? req.getMedicationDesc() : "—")
+          .append("。\n");
+        if (StringUtils.hasText(req.getNextAdvice())) {
+            sb.append("下次建议：").append(req.getNextAdvice().trim()).append("\n");
+        }
+        sb.append("（本摘要由智能生成 · 仅供参考，经护士确认采纳后随随访记录入档）");
+
+        SummaryDraftVO vo = new SummaryDraftVO();
+        vo.setTaskId(taskId);
+        vo.setDraftText(sb.toString());
+        vo.setGeneratedAt(LocalDateTime.now());
+        return vo;
     }
 }
