@@ -25,7 +25,7 @@ class RolePermissionsTest {
     }
 
     @Test
-    @DisplayName("DOCTOR 拥有建档、分层、预警处置、宣教审核")
+    @DisplayName("DOCTOR 拥有建档、分层、预警处置、宣教审核、导入导出")
     void doctorPermissions() {
         List<String> perms = RolePermissions.of("DOCTOR");
         assertTrue(perms.contains("patient:edit"));
@@ -33,7 +33,9 @@ class RolePermissionsTest {
         assertTrue(perms.contains("plan:edit"));
         assertTrue(perms.contains("alert:handle"));
         assertTrue(perms.contains("edu:audit"));
-        assertEquals(17, perms.size());
+        assertTrue(perms.contains("patient:import"));
+        assertTrue(perms.contains("patient:export"));
+        assertEquals(19, perms.size());
     }
 
     @Test
@@ -48,12 +50,16 @@ class RolePermissionsTest {
     }
 
     @Test
-    @DisplayName("PH 公卫不参与执行任务与临床处置")
+    @DisplayName("PH 公卫不参与执行任务与临床处置，但能批量导入与导出")
     void phPermissions() {
         assertTrue(RolePermissions.has("PH", "patient:view"));
         assertTrue(RolePermissions.has("PH", "edu:push"));
+        assertTrue(RolePermissions.has("PH", "patient:import"));
+        assertTrue(RolePermissions.has("PH", "patient:export"));
         assertFalse(RolePermissions.has("PH", "task:exec"));
         assertFalse(RolePermissions.has("PH", "alert:handle"));
+        assertFalse(RolePermissions.has("PH", "patient:layer"));
+        assertEquals(10, RolePermissions.of("PH").size());
     }
 
     @Test

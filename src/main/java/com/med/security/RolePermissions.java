@@ -26,9 +26,10 @@ public final class RolePermissions {
     public static final String ROLE_NURSE = "NURSE";
     public static final String ROLE_PH = "PH";
 
-    /** 家庭医生：建档、分层、计划、任务、指标、用药、预警处置、宣教审核、看板。 */
+    /** 家庭医生：建档、分层、计划、任务、指标、用药、预警处置、宣教审核、看板、导入导出。 */
     private static final List<String> DOCTOR = List.of(
             "patient:view", "patient:edit", "patient:layer",
+            "patient:import", "patient:export",
             "plan:view", "plan:edit",
             "task:view", "task:exec",
             "metric:view", "metric:edit",
@@ -47,9 +48,9 @@ public final class RolePermissions {
             "edu:view", "edu:push",
             "board:view");
 
-    /** 公卫人员：建档与规范维护、指标录入、宣教推送，不参与临床处置。 */
+    /** 公卫人员：建档与批量导入、规范维护、指标录入、宣教推送，不参与临床处置。 */
     private static final List<String> PH = List.of(
-            "patient:view",
+            "patient:view", "patient:import", "patient:export",
             "task:view",
             "metric:view", "metric:edit",
             "alert:view",

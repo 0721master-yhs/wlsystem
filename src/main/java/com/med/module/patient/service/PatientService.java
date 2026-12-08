@@ -50,14 +50,7 @@ public class PatientService {
         int page = query.pageSafe();
         int size = query.sizeSafe();
 
-        LoginUser user = UserContext.require();
-        DataScope scope = DataScopes.of(user);
-        if (scope == DataScope.TEAM) {
-            if (!DataScopes.teamScopeAvailable(user)) {
-                return PageResult.of(0, page, size, List.of());
-            }
-            query.setTeamName(user.team());
-        } else if (scope != DataScope.ALL) {
+        if (!applyScope(query)) {
             return PageResult.of(0, page, size, List.of());
         }
 
@@ -73,6 +66,25 @@ public class PatientService {
             }
         });
         return PageResult.of(total, page, size, list);
+    }
+
+    /**
+     * 把当前登录人的数据范围落到查询条件上（列表与导出共用一套口径）。
+     *
+     * @return false 表示当前人一条都看不到——没有团队的医生/护士、或角色没映射，
+     *         此时调用方必须返回空结果，绝不能因为"没有过滤条件"而放开成全量
+     */
+    public boolean applyScope(PatientQuery query) {
+        LoginUser user = UserContext.require();
+        DataScope scope = DataScopes.of(user);
+        if (scope == DataScope.ALL) {
+            return true;
+        }
+        if (scope == DataScope.TEAM && DataScopes.teamScopeAvailable(user)) {
+            query.setTeamName(user.team());
+            return true;
+        }
+        return false;
     }
 
     /**
