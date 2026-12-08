@@ -44,7 +44,7 @@ CREATE TABLE IF NOT EXISTS patient (
   doctor_id   BIGINT       NOT NULL COMMENT '签约家庭医生',
   risk_level  VARCHAR(10)  NOT NULL COMMENT '低危/中危/高危/极高危',
   sign_flag   TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '是否签约',
-  status      VARCHAR(10)  NOT NULL DEFAULT '在管' COMMENT '在管/转出/死亡',
+  status      VARCHAR(10)  NOT NULL DEFAULT '在管' COMMENT '在管/失访/转出/死亡',
   created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   UNIQUE KEY uk_patient_no (patient_no),
@@ -236,6 +236,20 @@ CREATE TABLE IF NOT EXISTS followup_spec (
   PRIMARY KEY (id),
   UNIQUE KEY uk_spec_disease_level (disease_id, risk_level)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='随访规范配置（F3-01）';
+
+CREATE TABLE IF NOT EXISTS followup_lost_log (
+  id            BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
+  patient_id    BIGINT       NOT NULL COMMENT '患者ID',
+  plan_id       BIGINT       DEFAULT NULL COMMENT '随访计划ID',
+  disease_id    BIGINT       DEFAULT NULL COMMENT '病种ID',
+  plan_date     DATE         DEFAULT NULL COMMENT '计划随访日期',
+  overdue_days  INT          DEFAULT NULL COMMENT '超期天数',
+  action        VARCHAR(10)  NOT NULL COMMENT '动作：标记失访/恢复',
+  operator      VARCHAR(32)  DEFAULT NULL COMMENT '操作人（定时任务为 system）',
+  created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_lost_patient (patient_id, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='失访标记与恢复记录（F3-05）';
 
 CREATE TABLE IF NOT EXISTS sys_user (
   id          BIGINT      NOT NULL AUTO_INCREMENT COMMENT '用户ID',
