@@ -77,4 +77,17 @@ class RolePermissionsTest {
         assertFalse(RolePermissions.has("NURSE", "dict:edit"));
         assertFalse(RolePermissions.has("PH", "dict:view"));
     }
+
+    @Test
+    @DisplayName("审计查询与导出只属于管理员")
+    void auditPermissionsAreAdminOnly() {
+        assertTrue(RolePermissions.has("ADMIN", "audit:view"));
+        assertTrue(RolePermissions.has("ADMIN", "audit:export"));
+        // 医生、护士、公卫都能看到患者数据，但都不能倒查别人的操作记录
+        assertFalse(RolePermissions.has("DOCTOR", "audit:view"));
+        assertFalse(RolePermissions.has("NURSE", "audit:view"));
+        assertFalse(RolePermissions.has("PH", "audit:view"));
+        assertFalse(RolePermissions.has("DOCTOR", "audit:export"));
+        assertFalse(RolePermissions.has("PH", "audit:export"));
+    }
 }

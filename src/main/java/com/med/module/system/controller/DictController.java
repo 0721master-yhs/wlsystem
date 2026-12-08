@@ -5,6 +5,7 @@ import com.med.module.system.dto.DictItemRequest;
 import com.med.module.system.service.DictService;
 import com.med.module.system.vo.DictItemVO;
 import com.med.module.system.vo.DictTypeVO;
+import com.med.security.AuditOp;
 import com.med.security.RequirePerm;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -75,6 +76,7 @@ public class DictController {
 
     @Operation(summary = "新增字典项", description = "类型必须已存在；同类型下取值不能重复")
     @RequirePerm("dict:edit")
+    @AuditOp(module = "字典", action = "新增字典项", bizType = "字典项")
     @PostMapping("/admin/items")
     public ApiResponse<DictItemVO> create(@Valid @RequestBody DictItemRequest req) {
         return ApiResponse.ok(dictService.create(req));
@@ -82,6 +84,7 @@ public class DictController {
 
     @Operation(summary = "修改字典项", description = "只能改显示名称、排序、状态、备注；类型与取值不可改")
     @RequirePerm("dict:edit")
+    @AuditOp(module = "字典", action = "修改字典项", bizType = "字典项")
     @PutMapping("/admin/items/{id}")
     public ApiResponse<DictItemVO> update(@PathVariable Long id, @Valid @RequestBody DictItemRequest req) {
         return ApiResponse.ok(dictService.update(id, req));
@@ -89,6 +92,7 @@ public class DictController {
 
     @Operation(summary = "启用 / 停用字典项", description = "status=0 停用、1 启用；停用项不再进下拉框")
     @RequirePerm("dict:edit")
+    @AuditOp(module = "字典", action = "启停字典项", bizType = "字典项")
     @PutMapping("/admin/items/{id}/status")
     public ApiResponse<DictItemVO> changeStatus(@PathVariable Long id, @RequestParam Integer status) {
         return ApiResponse.ok(dictService.changeStatus(id, status));

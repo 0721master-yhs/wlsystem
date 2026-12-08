@@ -1,5 +1,6 @@
 package com.med.config;
 
+import com.med.security.AuditInterceptor;
 import com.med.security.JwtInterceptor;
 import com.med.security.PermissionInterceptor;
 import org.springframework.beans.factory.annotation.Value;
@@ -16,13 +17,16 @@ public class WebConfig implements WebMvcConfigurer {
 
     private final JwtInterceptor jwtInterceptor;
     private final PermissionInterceptor permissionInterceptor;
+    private final AuditInterceptor auditInterceptor;
     private final String[] allowedOrigins;
 
     public WebConfig(JwtInterceptor jwtInterceptor,
                      PermissionInterceptor permissionInterceptor,
+                     AuditInterceptor auditInterceptor,
                      @Value("${app.cors.allowed-origins:http://localhost:5173}") String origins) {
         this.jwtInterceptor = jwtInterceptor;
         this.permissionInterceptor = permissionInterceptor;
+        this.auditInterceptor = auditInterceptor;
         this.allowedOrigins = origins.split(",");
     }
 
@@ -49,6 +53,9 @@ public class WebConfig implements WebMvcConfigurer {
                         "/swagger-ui.html"
                 );
         registry.addInterceptor(permissionInterceptor)
+                .addPathPatterns("/api/**");
+        // 审计放最后：afterCompletion 逆序执行，此时 UserContext 还没被 JWT 拦截器清掉
+        registry.addInterceptor(auditInterceptor)
                 .addPathPatterns("/api/**");
     }
 }

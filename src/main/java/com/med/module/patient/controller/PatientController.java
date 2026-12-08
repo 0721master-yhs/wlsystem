@@ -8,6 +8,7 @@ import com.med.module.patient.dto.PatientQuery;
 import com.med.module.patient.service.PatientService;
 import com.med.module.patient.vo.PatientDiseaseVO;
 import com.med.module.patient.vo.PatientVO;
+import com.med.security.AuditOp;
 import com.med.security.RequirePerm;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -53,6 +54,7 @@ public class PatientController {
     @Operation(summary = "新建患者档案（F1-01）",
             description = "档案号由系统按 PT-年份-序号 生成；可同时登记多个病种（diseaseIds）")
     @RequirePerm("patient:edit")
+    @AuditOp(module = "档案", action = "新增档案", bizType = "患者")
     @PostMapping
     public ApiResponse<PatientVO> create(@Valid @RequestBody CreatePatientRequest req) {
         return ApiResponse.ok(patientService.create(req));
@@ -66,6 +68,7 @@ public class PatientController {
 
     @Operation(summary = "登记病种（F1-02）", description = "同一病种重复登记会被拦截；返回登记后的完整病种列表")
     @RequirePerm("patient:edit")
+    @AuditOp(module = "档案", action = "登记病种", bizType = "患者")
     @PostMapping("/{id}/diseases")
     public ApiResponse<List<PatientDiseaseVO>> addDisease(@PathVariable Long id,
                                                           @Valid @RequestBody AddPatientDiseaseRequest req) {
@@ -74,6 +77,7 @@ public class PatientController {
 
     @Operation(summary = "取消病种登记（F1-02）")
     @RequirePerm("patient:edit")
+    @AuditOp(module = "档案", action = "取消病种", bizType = "患者")
     @DeleteMapping("/{id}/diseases/{diseaseId}")
     public ApiResponse<List<PatientDiseaseVO>> removeDisease(@PathVariable Long id,
                                                              @PathVariable Long diseaseId) {

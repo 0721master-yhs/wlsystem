@@ -5,6 +5,7 @@ import com.med.module.patient.dto.UpdateRiskLevelRequest;
 import com.med.module.patient.service.RiskLevelService;
 import com.med.module.patient.vo.RiskLevelLogVO;
 import com.med.module.patient.vo.RiskSuggestionVO;
+import com.med.security.AuditOp;
 import com.med.security.RequirePerm;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -42,6 +43,7 @@ public class RiskLevelController {
     @Operation(summary = "确认 / 调整分层",
             description = "医生确认后写入档案并留痕；与系统建议不一致时必须填写原因")
     @RequirePerm("patient:layer")
+    @AuditOp(module = "档案", action = "确认分层", bizType = "患者")
     @PostMapping("/{id}/risk-level")
     public ApiResponse<RiskLevelLogVO> confirm(@PathVariable Long id,
                                                @Valid @RequestBody UpdateRiskLevelRequest req) {
