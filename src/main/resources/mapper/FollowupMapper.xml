@@ -268,4 +268,15 @@
         LIMIT 20
     </select>
 
+
+    <select id="selectPlanId" resultType="java.lang.Long">
+        SELECT id FROM followup_plan
+        WHERE patient_id = #{patientId} AND disease_id = #{diseaseId} AND plan_year = #{planYear}
+        LIMIT 1
+    </select>
+
+    <select id="countChangesByPlan" resultType="int">
+        SELECT COUNT(1) FROM followup_plan_change WHERE plan_id = #{planId}
+    </select>
+
 </mapper>

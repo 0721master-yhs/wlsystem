@@ -119,6 +119,15 @@ public interface FollowupMapper {
 
     java.util.List<PlanChangeVO> selectPlanChanges(@Param("planId") Long planId);
 
+    /** 取已存在计划的 ID（同患者+病种+年度） */
+    Long selectPlanId(@Param("patientId") Long patientId,
+                      @Param("diseaseId") Long diseaseId,
+                      @Param("planYear") String planYear);
+
+    /** 该计划的手工调整次数（>0 表示被人工调整过，重新生成时应保留） */
+    int countChangesByPlan(@Param("planId") Long planId);
+
+
 
     /**
      * 生成计划的输入行：患者 + 病种 + 分层 + 团队。

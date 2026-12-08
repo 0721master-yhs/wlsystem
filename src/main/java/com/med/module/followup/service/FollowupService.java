@@ -133,18 +133,24 @@ public class FollowupService {
                 next = today.plusDays(spec.getFreqDays());
             }
 
-            boolean exists = followupMapper.countPlan(row.getPatientId(), row.getDiseaseId(), planYear) > 0;
+            Long existingId = followupMapper.selectPlanId(row.getPatientId(), row.getDiseaseId(), planYear);
+            // 人工调整过的计划不覆盖（F3-04 的调整值优先于规范默认值）
+            if (existingId != null && followupMapper.countChangesByPlan(existingId) > 0) {
+                result.setAdjusted(result.getAdjusted() + 1);
+                continue;
+            }
             followupMapper.upsertPlan(row.getPatientId(), row.getDiseaseId(), planYear,
                     spec.getFreqDays(), spec.getWay(), next, row.getDoctorId());
-            if (exists) {
+            if (existingId != null) {
                 result.setUpdated(result.getUpdated() + 1);
             } else {
                 result.setCreated(result.getCreated() + 1);
             }
         }
 
-        result.setMessage(String.format("扫描 %d 组患者-病种，新建 %d 条、更新 %d 条、跳过 %d 条",
-                result.getScanned(), result.getCreated(), result.getUpdated(), result.getSkipped()));
+        result.setMessage(String.format("扫描 %d 组患者-病种，新建 %d 条、更新 %d 条、保留人工调整 %d 条、跳过 %d 条",
+                result.getScanned(), result.getCreated(), result.getUpdated(),
+                result.getAdjusted(), result.getSkipped()));
         return result;
     }
 

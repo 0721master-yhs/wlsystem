@@ -364,6 +364,13 @@ $changes = Get-Json "$BaseUrl/api/followup/plans/$($plan.id)/changes" $auth
 Check "change log written" ($changes.Body.data.Count -ge 1) "count=$($changes.Body.data.Count)"
 Check "change log has toFreq" ([bool]$changes.Body.data[0].toFreq) "toFreq=$($changes.Body.data[0].toFreq)"
 
+# 重新生成不应覆盖人工调整（F3-02 与 F3-04 的联动）
+$genKeep = Post-Json "$BaseUrl/api/followup/plans/generate?year=2026" "" $auth
+Check "generate keeps adjusted plans" ($genKeep.Body.data.adjusted -ge 1) "adjusted=$($genKeep.Body.data.adjusted)"
+$afterGen = Get-Json "$BaseUrl/api/followup/plans?size=50&planYear=2026" $auth
+$kept = $afterGen.Body.data.list | Where-Object { $_.id -eq $plan.id }
+Check "adjusted freq preserved after generate" ($kept.freqText -like "*30*") "freqText=$($kept.freqText)"
+
 Write-Host ""
 Write-Host ("RESULT: " + $script:passCount + " passed, " + $script:failCount + " failed") -ForegroundColor Yellow
 if ($script:failCount -gt 0) { exit 1 } else { exit 0 }
