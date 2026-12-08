@@ -10,6 +10,10 @@ import com.med.module.patient.entity.Patient;
 import com.med.module.patient.mapper.PatientMapper;
 import com.med.module.patient.vo.PatientDiseaseVO;
 import com.med.module.patient.vo.PatientVO;
+import com.med.security.DataScope;
+import com.med.security.DataScopes;
+import com.med.security.LoginUser;
+import com.med.security.UserContext;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,10 +42,24 @@ public class PatientService {
 
     /**
      * 分页查询档案列表。总数与列表使用同一套筛选条件，保证分页数字准确。
+     *
+     * <p>数据范围（F1-06）在这里统一落地，避免各 Controller 各写一套：
+     * 管理员/公卫可见全部，医生与护士强制限定本团队，未知角色或无团队时返回空结果（不退化为全量）。
      */
     public PageResult<PatientVO> page(PatientQuery query) {
         int page = query.pageSafe();
         int size = query.sizeSafe();
+
+        LoginUser user = UserContext.require();
+        DataScope scope = DataScopes.of(user);
+        if (scope == DataScope.TEAM) {
+            if (!DataScopes.teamScopeAvailable(user)) {
+                return PageResult.of(0, page, size, List.of());
+            }
+            query.setTeamName(user.team());
+        } else if (scope != DataScope.ALL) {
+            return PageResult.of(0, page, size, List.of());
+        }
 
         long total = patientMapper.countPage(query);
         List<PatientVO> list = total == 0
