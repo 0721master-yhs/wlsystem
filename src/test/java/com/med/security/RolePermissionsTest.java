@@ -67,4 +67,14 @@ class RolePermissionsTest {
         assertFalse(RolePermissions.has(null, "patient:view"));
         assertFalse(RolePermissions.has("DOCTOR", " "));
     }
+
+    @Test
+    @DisplayName("字典维护权限只属于管理员")
+    void dictPermissionsAreAdminOnly() {
+        assertTrue(RolePermissions.has("ADMIN", "dict:view"));
+        assertTrue(RolePermissions.has("ADMIN", "dict:edit"));
+        assertFalse(RolePermissions.has("DOCTOR", "dict:edit"));
+        assertFalse(RolePermissions.has("NURSE", "dict:edit"));
+        assertFalse(RolePermissions.has("PH", "dict:view"));
+    }
 }

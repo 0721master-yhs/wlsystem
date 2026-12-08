@@ -249,3 +249,35 @@ CREATE TABLE IF NOT EXISTS sys_user (
   PRIMARY KEY (id),
   UNIQUE KEY uk_username (username)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='系统用户（登录用）';
+
+-- ---------------------------------------------------------------
+-- F1-06 数据字典（公共基础）：类型表 + 字典项表
+--   1) 业务表（patient.risk_level、alert.alert_type 等）里存的是
+--      dict_code 原值，dict_label 只用于界面展示；
+--   2) 停用只改 status，不物理删除——删掉会让历史数据失去标签；
+--   3) 类型与取值一旦被业务数据引用就不再修改（接口层禁止改）。
+-- ---------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS sys_dict_type (
+  dict_type   VARCHAR(32)  NOT NULL COMMENT '类型编码，如 risk_level',
+  type_name   VARCHAR(64)  NOT NULL COMMENT '类型名称，如 风险分层',
+  sort_no     INT          NOT NULL DEFAULT 0 COMMENT '显示顺序',
+  remark      VARCHAR(200) DEFAULT NULL COMMENT '用途说明',
+  created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (dict_type)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='数据字典类型（F1-06）';
+
+CREATE TABLE IF NOT EXISTS sys_dict (
+  id          BIGINT       NOT NULL AUTO_INCREMENT COMMENT '字典项ID',
+  dict_type   VARCHAR(32)  NOT NULL COMMENT '所属类型',
+  dict_code   VARCHAR(64)  NOT NULL COMMENT '取值（业务表存这个）',
+  dict_label  VARCHAR(64)  NOT NULL COMMENT '显示名称',
+  sort_no     INT          NOT NULL DEFAULT 0 COMMENT '同类型内排序',
+  status      TINYINT(1)   NOT NULL DEFAULT 1 COMMENT '1 启用 0 停用',
+  remark      VARCHAR(200) DEFAULT NULL,
+  created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_dict_type_code (dict_type, dict_code),
+  KEY idx_dict_type_status (dict_type, status, sort_no)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='数据字典项（F1-06）';
