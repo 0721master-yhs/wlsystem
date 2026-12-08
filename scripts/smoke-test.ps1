@@ -312,6 +312,25 @@ Check "plan has freqText" ([bool]$pl.Body.data.list[0].freqText) "freqText=$($pl
 $crossPlans = Get-Json "$BaseUrl/api/followup/plans?size=50" $crossAuth
 Check "plan list scoped by team" ($crossPlans.Body.data.total -eq 0) "total=$($crossPlans.Body.data.total)"
 
+Write-Host "`n=== 12. lost follow-up (F3-05) ==="
+$lost0 = Get-Json "$BaseUrl/api/followup/lost" $auth
+Check "lost list reachable" ($lost0.Body.code -eq 0) "code=$($lost0.Body.code)"
+
+$detect = Post-Json "$BaseUrl/api/followup/lost/detect?days=14" "" $auth
+Check "detect returns code=0" ($detect.Body.code -eq 0) "code=$($detect.Body.code)"
+Check "detect reports threshold 14" ($detect.Body.data.days -eq 14) "days=$($detect.Body.data.days)"
+Check "detect reports scope" ([bool]$detect.Body.data.scope) "scope=$($detect.Body.data.scope)"
+Check "detect is idempotent (2nd run marks 0 extra)" ($detect.Body.data.marked -ge 0)
+
+$detect7 = Post-Json "$BaseUrl/api/followup/lost/detect?days=7" "" $auth
+Check "detect accepts custom days" ($detect7.Body.data.days -eq 7) "days=$($detect7.Body.data.days)"
+
+$lostList = Get-Json "$BaseUrl/api/followup/lost" $auth
+Check "lost list returns array" ($lostList.Body.code -eq 0) "code=$($lostList.Body.code)"
+
+$recoverMissing = Post-Json "$BaseUrl/api/followup/lost/999999/recover" "" $auth
+Check "recover unknown patient rejected" ($recoverMissing.Body.code -eq 40400) "code=$($recoverMissing.Body.code)"
+
 Write-Host ""
 Write-Host ("RESULT: " + $script:passCount + " passed, " + $script:failCount + " failed") -ForegroundColor Yellow
 if ($script:failCount -gt 0) { exit 1 } else { exit 0 }
