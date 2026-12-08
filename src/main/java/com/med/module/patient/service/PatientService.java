@@ -144,14 +144,14 @@ public class PatientService {
 
     /** 查询患者已登记病种（F1-02） */
     public List<PatientDiseaseVO> diseases(Long patientId) {
-        requirePatient(patientId);
+        accessService.requireAccess(patientId);
         return patientMapper.selectDiseasesByPatient(patientId);
     }
 
     /** 登记一个病种，重复登记给出明确提示 */
     @Transactional
     public List<PatientDiseaseVO> addDisease(Long patientId, AddPatientDiseaseRequest req) {
-        requirePatient(patientId);
+        accessService.requireAccess(patientId);
         if (patientMapper.countDiseases(List.of(req.getDiseaseId())) == 0) {
             throw new BizException(ResultCode.PARAM_ERROR.code(), "病种不存在或已停用");
         }
@@ -167,20 +167,15 @@ public class PatientService {
     /** 取消病种登记 */
     @Transactional
     public List<PatientDiseaseVO> removeDisease(Long patientId, Long diseaseId) {
-        requirePatient(patientId);
+        accessService.requireAccess(patientId);
         if (patientMapper.deletePatientDisease(patientId, diseaseId) == 0) {
             throw new BizException(ResultCode.NOT_FOUND.code(), "该患者未登记此病种");
         }
         return patientMapper.selectDiseasesByPatient(patientId);
     }
 
-    private void requirePatient(Long patientId) {
-        if (patientMapper.selectById(patientId) == null) {
-            throw new BizException(ResultCode.NOT_FOUND.code(), "档案不存在或已删除");
-        }
-    }
-
-    /** 档案号规则：PT-年份-4 位序号，如 PT-2026-0001 */    private String nextPatientNo() {
+    /** 档案号规则：PT-年份-4 位序号，如 PT-2026-0001 */
+    private String nextPatientNo() {
         String prefix = "PT-" + LocalDate.now().getYear() + "-";
         String max = patientMapper.selectMaxNo(prefix);
         int seq = 1;
