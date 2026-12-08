@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.med.module.followup.mapper.FollowupMapper">
+
+    <!-- ========== F3-01 随访规范 ========== -->
+
+    <sql id="specColumns">
+        fs.id,
+        fs.disease_id  AS diseaseId,
+        d.disease_code AS diseaseCode,
+        d.disease_name AS diseaseName,
+        fs.risk_level  AS riskLevel,
+        fs.freq_days   AS freqDays,
+        fs.way,
+        fs.items,
+        fs.enabled,
+        fs.updated_at  AS updatedAt
+    </sql>
+
+    <select id="selectSpecs" resultType="com.med.module.followup.vo.SpecVO">
+        SELECT <include refid="specColumns"/>
+        FROM followup_spec fs
+        JOIN disease d ON d.id = fs.disease_id
+        <where>
+            <if test="diseaseId != null">AND fs.disease_id = #{diseaseId}</if>
+            <if test="riskLevel != null and riskLevel != ''">AND fs.risk_level = #{riskLevel}</if>
+        </where>
+        ORDER BY fs.disease_id,
+                 FIELD(fs.risk_level, '极高危', '高危', '中危', '低危')
+    </select>
+
+    <select id="selectSpecById" resultType="com.med.module.followup.vo.SpecVO">
+        SELECT <include refid="specColumns"/>
+        FROM followup_spec fs
+        JOIN disease d ON d.id = fs.disease_id
+        WHERE fs.id = #{id}
+    </select>
+
+    <select id="selectEnabledSpec" resultType="com.med.module.followup.vo.SpecVO">
+        SELECT <include refid="specColumns"/>
+        FROM followup_spec fs
+        JOIN disease d ON d.id = fs.disease_id
+        WHERE fs.disease_id = #{diseaseId}
+          AND fs.risk_level = #{riskLevel}
+          AND fs.enabled = 1
+        LIMIT 1
+    </select>
+
+    <update id="updateSpec">
+        UPDATE followup_spec
+        SET freq_days = #{freqDays},
+            way       = #{way},
+            items     = #{items},
+            enabled   = #{enabled}
+        WHERE id = #{id}
+    </update>
+
+    <!-- ========== F3-02 随访计划 ========== -->
+
+    <sql id="planWhere">
+        <where>
+            <if test="keyword != null and keyword != ''">
+                AND (p.name LIKE CONCAT('%', #{keyword}, '%')
+                     OR p.patient_no LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+            <if test="planYear != null and planYear != ''">AND fp.plan_year = #{planYear}</if>
+            <if test="status != null and status != ''">AND fp.status = #{status}</if>
+            <if test="teamName != null and teamName != ''">AND doc.team_name = #{teamName}</if>
+        </where>
+    </sql>
+
+    <select id="selectPlans" resultType="com.med.module.followup.vo.PlanVO">
+        SELECT fp.id,
+               fp.patient_id  AS patientId,
+               p.patient_no   AS patientNo,
+               p.name         AS patientName,
+               p.risk_level   AS riskLevel,
+               fp.disease_id  AS diseaseId,
+               s.disease_name AS diseaseName,
+               fp.plan_year   AS planYear,
+               fp.followup_freq AS freqText,
+               fp.followup_way  AS way,
+               fp.next_date   AS nextDate,
+               fp.doctor_id   AS doctorId,
+               doc.name       AS doctorName,
+               fp.status,
+               fp.created_at  AS createdAt
+        FROM followup_plan fp
+        JOIN patient p ON p.id = fp.patient_id
+        LEFT JOIN disease s ON s.id = fp.disease_id
+        LEFT JOIN doctor doc ON doc.id = fp.doctor_id
+        <include refid="planWhere"/>
+        ORDER BY fp.next_date, fp.id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countPlans" resultType="long">
+        SELECT COUNT(1)
+        FROM followup_plan fp
+        JOIN patient p ON p.id = fp.patient_id
+        LEFT JOIN doctor doc ON doc.id = fp.doctor_id
+        <include refid="planWhere"/>
+    </select>
+
+    <select id="selectPatientDiseases"
+            resultType="com.med.module.followup.mapper.FollowupMapper$PatientDiseaseRow">
+        SELECT p.id           AS patientId,
+               p.patient_no   AS patientNo,
+               p.name         AS patientName,
+               p.risk_level   AS riskLevel,
+               pd.disease_id  AS diseaseId,
+               p.doctor_id    AS doctorId,
+               doc.team_name  AS teamName
+        FROM patient p
+        JOIN patient_disease pd ON pd.patient_id = p.id
+        LEFT JOIN doctor doc ON doc.id = p.doctor_id
+        WHERE p.status = '在管'
+        <if test="teamName != null and teamName != ''">AND doc.team_name = #{teamName}</if>
+        <if test="patientId != null">AND p.id = #{patientId}</if>
+        ORDER BY p.id, pd.disease_id
+    </select>
+
+    <insert id="upsertPlan">
+        INSERT INTO followup_plan (patient_id, disease_id, plan_year, followup_freq, followup_way,
+                                   next_date, doctor_id, status)
+        VALUES (#{patientId}, #{diseaseId}, #{planYear}, CONCAT('每 ', #{freqDays}, ' 天'),
+                #{way}, #{nextDate}, #{doctorId}, '执行中')
+        ON DUPLICATE KEY UPDATE
+            followup_freq = VALUES(followup_freq),
+            followup_way  = VALUES(followup_way),
+            next_date     = VALUES(next_date),
+            doctor_id     = VALUES(doctor_id)
+    </insert>
+
+    <select id="selectLastFollowupDate" resultType="java.time.LocalDate">
+        SELECT MAX(r.followup_date)
+        FROM followup_record r
+        JOIN followup_task t ON t.id = r.task_id
+        JOIN followup_plan fp ON fp.id = t.plan_id
+        WHERE fp.patient_id = #{patientId}
+    </select>
+
+    <select id="countPlan" resultType="int">
+        SELECT COUNT(1)
+        FROM followup_plan
+        WHERE patient_id = #{patientId}
+          AND disease_id = #{diseaseId}
+          AND plan_year = #{planYear}
+    </select>
+
+</mapper>
