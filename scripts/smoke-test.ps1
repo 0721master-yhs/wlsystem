@@ -331,6 +331,39 @@ Check "lost list returns array" ($lostList.Body.code -eq 0) "code=$($lostList.Bo
 $recoverMissing = Post-Json "$BaseUrl/api/followup/lost/999999/recover" "" $auth
 Check "recover unknown patient rejected" ($recoverMissing.Body.code -eq 40400) "code=$($recoverMissing.Body.code)"
 
+Write-Host "`n=== 13. plan adjust (F3-04) ==="
+$plans = Get-Json "$BaseUrl/api/followup/plans?size=50&planYear=2026" $auth
+Check "plan list for adjust" ($plans.Body.data.total -ge 1) "total=$($plans.Body.data.total)"
+$plan = $plans.Body.data.list | Where-Object { $_.status -eq "执行中" } | Select-Object -First 1
+if ($null -eq $plan) { $plan = $plans.Body.data.list[0] }
+Check "found a plan to adjust" ($null -ne $plan) "planId=$($plan.id)"
+
+$adjBody = @{ nextDate = (Get-Date).AddDays(20).ToString("yyyy-MM-dd"); freqDays = 30; way = "门诊随访"; reason = "冒烟调整：血压波动，加密随访" } | ConvertTo-Json -Compress
+$adj = Put-Json "$BaseUrl/api/followup/plans/$($plan.id)/adjust" $adjBody $auth
+Check "adjust plan ok" ($adj.Body.code -eq 0) "code=$($adj.Body.code) msg=$($adj.Body.message)"
+Check "adjust keeps old freq" ([bool]$adj.Body.data.fromFreq) "fromFreq=$($adj.Body.data.fromFreq)"
+Check "adjust records reason" ($adj.Body.data.reason -like "*血压波动*") "reason=$($adj.Body.data.reason)"
+Check "adjust records operator" ([bool]$adj.Body.data.operator) "operator=$($adj.Body.data.operator)"
+
+$adjSame = Put-Json "$BaseUrl/api/followup/plans/$($plan.id)/adjust" (@{ reason = "无变化" } | ConvertTo-Json -Compress) $auth
+Check "no-change adjustment rejected" ($adjSame.Body.code -eq 40000) "code=$($adjSame.Body.code)"
+
+$adjNoReason = Put-Json "$BaseUrl/api/followup/plans/$($plan.id)/adjust" (@{ freqDays = 45 } | ConvertTo-Json -Compress) $auth
+Check "adjust without reason rejected" ($adjNoReason.Status -eq 400) "status=$($adjNoReason.Status)"
+
+$adjPast = Put-Json "$BaseUrl/api/followup/plans/$($plan.id)/adjust" (@{ nextDate = "2020-01-01"; reason = "过去日期" } | ConvertTo-Json -Compress) $auth
+Check "past date rejected" ($adjPast.Status -eq 400) "status=$($adjPast.Status)"
+
+$adjBadWay = Put-Json "$BaseUrl/api/followup/plans/$($plan.id)/adjust" (@{ way = "微信随访"; reason = "非法方式" } | ConvertTo-Json -Compress) $auth
+Check "invalid way rejected" ($adjBadWay.Status -eq 400) "status=$($adjBadWay.Status)"
+
+$adjMissing = Put-Json "$BaseUrl/api/followup/plans/999999/adjust" (@{ freqDays = 30; reason = "不存在" } | ConvertTo-Json -Compress) $auth
+Check "adjust missing plan rejected" ($adjMissing.Body.code -eq 40400) "code=$($adjMissing.Body.code)"
+
+$changes = Get-Json "$BaseUrl/api/followup/plans/$($plan.id)/changes" $auth
+Check "change log written" ($changes.Body.data.Count -ge 1) "count=$($changes.Body.data.Count)"
+Check "change log has toFreq" ([bool]$changes.Body.data[0].toFreq) "toFreq=$($changes.Body.data[0].toFreq)"
+
 Write-Host ""
 Write-Host ("RESULT: " + $script:passCount + " passed, " + $script:failCount + " failed") -ForegroundColor Yellow
 if ($script:failCount -gt 0) { exit 1 } else { exit 0 }

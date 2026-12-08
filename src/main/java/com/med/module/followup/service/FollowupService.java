@@ -3,11 +3,13 @@ package com.med.module.followup.service;
 import com.med.common.BizException;
 import com.med.common.PageResult;
 import com.med.common.ResultCode;
+import com.med.module.followup.dto.AdjustPlanRequest;
 import com.med.module.followup.dto.UpdateSpecRequest;
 import com.med.module.followup.mapper.FollowupMapper;
 import com.med.module.followup.vo.GenerateResultVO;
 import com.med.module.followup.vo.LostDetectResultVO;
 import com.med.module.followup.vo.LostFollowupVO;
+import com.med.module.followup.vo.PlanChangeVO;
 import com.med.module.followup.vo.PlanVO;
 import com.med.module.followup.vo.SpecVO;
 import com.med.security.LoginUser;
@@ -205,6 +207,61 @@ public class FollowupService {
         followupMapper.insertLostLog(patientId, target.getPlanId(), target.getDiseaseId(),
                 target.getPlanDate(), target.getOverdueDays(), "恢复", user.name());
         return target;
+    }
+
+
+    // ---------------- F3-04 计划调整 ----------------
+
+    /**
+     * 调整计划的下次随访日期 / 频次 / 方式，必须填写原因并留痕。
+     */
+    @Transactional
+    public PlanChangeVO adjustPlan(Long planId, AdjustPlanRequest req) {
+        LostFollowupVO plan = followupMapper.selectPlanForAdjust(planId);
+        if (plan == null) {
+            throw new BizException(ResultCode.NOT_FOUND.code(), "随访计划不存在");
+        }
+        LoginUser user = UserContext.require();
+        if (!LEVEL_ADMIN.equalsIgnoreCase(user.role())
+                && plan.getTeamName() != null
+                && !plan.getTeamName().equals(user.team())) {
+            throw new BizException(ResultCode.FORBIDDEN.code(),
+                    "只能调整本团队的计划：该计划属「" + plan.getTeamName() + "」，你属「" + user.team() + "」");
+        }
+        if ("失访".equals(plan.getPlanStatus())) {
+            throw new BizException(ResultCode.BIZ_ERROR.code(),
+                    "该计划已标记失访，请先在失访名单中恢复随访再调整");
+        }
+
+        LocalDate newDate = req.getNextDate() == null ? plan.getPlanDate() : req.getNextDate();
+        Integer newFreqDays = req.getFreqDays();
+        String newFreqText = newFreqDays == null
+                ? plan.getFreqText()
+                : "每 " + newFreqDays + " 天";
+        String newWay = req.getWay() == null ? plan.getWay() : req.getWay();
+
+        boolean dateChanged = newDate != null && !newDate.equals(plan.getPlanDate());
+        boolean freqChanged = req.getFreqDays() != null && !newFreqText.equals(plan.getFreqText());
+        boolean wayChanged = req.getWay() != null && !newWay.equals(plan.getWay());
+        if (!dateChanged && !freqChanged && !wayChanged) {
+            throw new BizException(ResultCode.PARAM_ERROR.code(),
+                    "没有需要调整的内容（日期、频次、方式均未变化）");
+        }
+
+        followupMapper.updatePlanSchedule(planId, newDate, newFreqText, newWay);
+        followupMapper.insertPlanChange(planId, plan.getPatientId(),
+                plan.getPlanDate(), newDate,
+                plan.getFreqText(), newFreqText,
+                plan.getWay(), newWay,
+                req.getReason().trim(), user.name());
+
+        List<PlanChangeVO> changes = followupMapper.selectPlanChanges(planId);
+        return changes.isEmpty() ? null : changes.get(0);
+    }
+
+    /** 调整记录 */
+    public List<PlanChangeVO> planChanges(Long planId) {
+        return followupMapper.selectPlanChanges(planId);
     }
 
     private String trimToNull(String s) {

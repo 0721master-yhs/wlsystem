@@ -2,11 +2,13 @@ package com.med.module.followup.controller;
 
 import com.med.common.ApiResponse;
 import com.med.common.PageResult;
+import com.med.module.followup.dto.AdjustPlanRequest;
 import com.med.module.followup.dto.UpdateSpecRequest;
 import com.med.module.followup.service.FollowupService;
 import com.med.module.followup.vo.GenerateResultVO;
 import com.med.module.followup.vo.LostDetectResultVO;
 import com.med.module.followup.vo.LostFollowupVO;
+import com.med.module.followup.vo.PlanChangeVO;
 import com.med.module.followup.vo.PlanVO;
 import com.med.module.followup.vo.SpecVO;
 import io.swagger.v3.oas.annotations.Operation;
@@ -67,6 +69,19 @@ public class FollowupController {
                                                  @RequestParam(required = false) Integer page,
                                                  @RequestParam(required = false) Integer size) {
         return ApiResponse.ok(followupService.plans(keyword, planYear, status, page, size));
+    }
+
+    @Operation(summary = "调整随访计划（F3-04）", description = "修改下次随访日期/频次/方式，必须填写原因并留痕")
+    @PutMapping("/plans/{id}/adjust")
+    public ApiResponse<PlanChangeVO> adjust(@PathVariable Long id,
+                                            @Valid @RequestBody AdjustPlanRequest req) {
+        return ApiResponse.ok(followupService.adjustPlan(id, req));
+    }
+
+    @Operation(summary = "计划调整记录（F3-04）")
+    @GetMapping("/plans/{id}/changes")
+    public ApiResponse<List<PlanChangeVO>> changes(@PathVariable Long id) {
+        return ApiResponse.ok(followupService.planChanges(id));
     }
 
     @Operation(summary = "失访识别（F3-05）",
