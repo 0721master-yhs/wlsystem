@@ -4,6 +4,7 @@ import com.med.common.ApiResponse;
 import com.med.common.PageResult;
 import com.med.module.adherence.dto.AdherenceRecordRequest;
 import com.med.module.adherence.service.MedicationAdherenceService;
+import com.med.module.adherence.vo.AdherenceAnalyzeVO;
 import com.med.module.adherence.vo.AdherenceCalcVO;
 import com.med.module.adherence.vo.AdherenceRecordVO;
 import io.swagger.v3.oas.annotations.Operation;
@@ -46,6 +47,12 @@ public class MedicationAdherenceController {
             @RequestParam(required = false) Integer missedCount,
             @RequestParam(required = false) Boolean stopFlag) {
         return ApiResponse.ok(adherenceService.calcPreview(medicationId, missedCount, stopFlag));
+    }
+
+    @Operation(summary = "依从性分析（F5-04：结合提醒确认、漏服与随访记录归纳原因，给出沟通建议，智能生成仅供参考）")
+    @GetMapping("/analyze")
+    public ApiResponse<AdherenceAnalyzeVO> analyze(@RequestParam Long patientId) {
+        return ApiResponse.ok(adherenceService.analyze(patientId));
     }
 
     @Operation(summary = "依从性记录分页查询（患者/等级/日期区间筛选，按记录日期倒序）")
