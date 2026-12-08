@@ -188,6 +188,19 @@ CREATE TABLE IF NOT EXISTS medication_adherence_record (
   KEY idx_adh_med (medication_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='服药依从性记录表';
 
+-- F4-03 门诊/上门随访附件：设计文档 10 张业务表之外的最小补充，需回写《数据存储设计说明书》
+CREATE TABLE IF NOT EXISTS followup_attachment (
+  id          BIGINT       NOT NULL AUTO_INCREMENT,
+  task_id     BIGINT       NOT NULL COMMENT '关联随访任务',
+  patient_id  BIGINT       NOT NULL,
+  file_name   VARCHAR(128) NOT NULL COMMENT '原始文件名',
+  file_path   VARCHAR(255) NOT NULL COMMENT '服务器存储相对路径',
+  file_size   BIGINT       NOT NULL COMMENT '字节数',
+  created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_att_task (task_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='随访附件表';
+
 CREATE TABLE IF NOT EXISTS alert (
   id              BIGINT      NOT NULL AUTO_INCREMENT,
   patient_id      BIGINT      NOT NULL,

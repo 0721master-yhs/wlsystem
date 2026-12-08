@@ -2,18 +2,26 @@ package com.med.module.followup.controller;
 
 import com.med.common.ApiResponse;
 import com.med.common.PageResult;
+import com.med.module.followup.dto.TaskCompleteRequest;
 import com.med.module.followup.dto.UpdateSpecRequest;
+import com.med.module.followup.service.FollowupExecuteService;
 import com.med.module.followup.service.FollowupService;
 import com.med.module.followup.service.FollowupTaskService;
+import com.med.module.followup.vo.AttachmentVO;
 import com.med.module.followup.vo.GenerateResultVO;
 import com.med.module.followup.vo.PlanVO;
 import com.med.module.followup.vo.SpecVO;
+import com.med.module.followup.vo.TaskExecuteVO;
 import com.med.module.followup.vo.TaskSummaryVO;
 import com.med.module.followup.vo.TaskVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.core.io.Resource;
 import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -22,12 +30,15 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.util.List;
 
 /**
- * 随访规范（F3-01）、随访计划（F3-02）与任务清单（F4-01）。
+ * 随访规范（F3-01）、随访计划（F3-02）、任务清单（F4-01）与随访执行（F4-02/F4-03）。
  */
 @Tag(name = "随访计划")
 @RestController
@@ -36,10 +47,13 @@ public class FollowupController {
 
     private final FollowupService followupService;
     private final FollowupTaskService taskService;
+    private final FollowupExecuteService executeService;
 
-    public FollowupController(FollowupService followupService, FollowupTaskService taskService) {
+    public FollowupController(FollowupService followupService, FollowupTaskService taskService,
+                              FollowupExecuteService executeService) {
         this.followupService = followupService;
         this.taskService = taskService;
+        this.executeService = executeService;
     }
 
     @Operation(summary = "随访规范列表（F3-01）", description = "可按病种、分层过滤；返回带频次文案")
@@ -95,5 +109,44 @@ public class FollowupController {
     @GetMapping("/tasks/summary")
     public ApiResponse<TaskSummaryVO> taskSummary() {
         return ApiResponse.ok(taskService.summary());
+    }
+
+    @Operation(summary = "随访执行详情（F4-02：上次随访结论 + 本次需核实项 + 附件）")
+    @GetMapping("/tasks/{id}/detail")
+    public ApiResponse<TaskExecuteVO> taskDetail(@PathVariable Long id) {
+        return ApiResponse.ok(executeService.detail(id));
+    }
+
+    @Operation(summary = "提交随访记录并完成任务（F4-02 电话随访 / F4-03 门诊与上门）",
+            description = "必填：随访方式/内容/依从性（TC-F4-03）；任务已完成时拒绝重复提交（TC-F4-08）")
+    @PostMapping("/tasks/{id}/complete")
+    public ApiResponse<TaskVO> complete(@PathVariable Long id,
+                                        @Valid @RequestBody TaskCompleteRequest req) {
+        return ApiResponse.ok(executeService.complete(id, req));
+    }
+
+    @Operation(summary = "上传随访附件（F4-03：单个文件 ≤5MB，TC-F4-07）")
+    @PostMapping("/tasks/{id}/attachments")
+    public ApiResponse<AttachmentVO> uploadAttachment(@PathVariable Long id,
+                                                      @RequestParam("file") MultipartFile file) {
+        return ApiResponse.ok(executeService.upload(id, file));
+    }
+
+    @Operation(summary = "任务附件列表")
+    @GetMapping("/tasks/{id}/attachments")
+    public ApiResponse<List<AttachmentVO>> attachments(@PathVariable Long id) {
+        return ApiResponse.ok(executeService.attachments(id));
+    }
+
+    @Operation(summary = "下载随访附件")
+    @GetMapping("/attachments/{attId}/download")
+    public ResponseEntity<Resource> download(@PathVariable Long attId) {
+        AttachmentVO att = executeService.attachmentsOf(attId);
+        Resource resource = executeService.download(attId);
+        String encoded = URLEncoder.encode(att.getFileName(), StandardCharsets.UTF_8).replace("+", "%20");
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename*=UTF-8''" + encoded)
+                .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                .body(resource);
     }
 }

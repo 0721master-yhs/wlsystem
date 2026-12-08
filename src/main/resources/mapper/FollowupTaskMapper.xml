@@ -99,4 +99,58 @@
             AND pl.doctor_id IN (SELECT id FROM doctor WHERE team_name = #{teamName})
         </if>
     </select>
+
+    <!-- ========== F4-02/F4-03 随访执行 ========== -->
+
+    <select id="findTaskById" resultType="com.med.module.followup.vo.TaskVO">
+        SELECT <include refid="taskColumns"/>
+        <include refid="taskFrom"/>
+        WHERE t.id = #{id}
+    </select>
+
+    <select id="findLastRecordByPatient" resultType="com.med.module.followup.vo.LastRecordVO">
+        SELECT r.id, r.followup_date AS followupDate, r.followup_way AS followupWay,
+               r.content, r.metric_summary AS metricSummary,
+               r.medication_desc AS medicationDesc, r.compliance, r.next_advice AS nextAdvice
+        FROM followup_record r
+        JOIN followup_task ft ON ft.id = r.task_id
+        JOIN followup_plan fp ON fp.id = ft.plan_id
+        WHERE fp.patient_id = #{patientId}
+        ORDER BY r.followup_date DESC, r.id DESC
+        LIMIT 1
+    </select>
+
+    <insert id="insertRecord">
+        INSERT INTO followup_record(task_id, followup_date, followup_way, content,
+                                    metric_summary, medication_desc, compliance, next_advice)
+        VALUES(#{taskId}, #{followupDate}, #{followupWay}, #{content},
+               #{metricSummary}, #{medicationDesc}, #{compliance}, #{nextAdvice})
+    </insert>
+
+    <update id="completeTask">
+        UPDATE followup_task SET status = '已完成', finish_date = #{finishDate}
+        WHERE id = #{id}
+    </update>
+
+    <insert id="insertAttachment">
+        INSERT INTO followup_attachment(task_id, patient_id, file_name, file_path, file_size)
+        VALUES(#{taskId}, #{patientId}, #{fileName}, #{filePath}, #{fileSize})
+    </insert>
+
+    <select id="selectAttachments" resultType="com.med.module.followup.vo.AttachmentVO">
+        SELECT id, task_id AS taskId, file_name AS fileName, file_size AS fileSize, created_at AS createdAt
+        FROM followup_attachment
+        WHERE task_id = #{taskId}
+        ORDER BY id DESC
+    </select>
+
+    <select id="findAttachment" resultType="com.med.module.followup.vo.AttachmentVO">
+        SELECT id, task_id AS taskId, file_name AS fileName, file_size AS fileSize, created_at AS createdAt
+        FROM followup_attachment
+        WHERE id = #{id}
+    </select>
+
+    <select id="findAttachmentPath" resultType="string">
+        SELECT file_path FROM followup_attachment WHERE id = #{id}
+    </select>
 </mapper>
