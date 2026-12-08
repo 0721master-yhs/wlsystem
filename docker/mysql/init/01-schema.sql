@@ -201,6 +201,18 @@ CREATE TABLE IF NOT EXISTS followup_attachment (
   KEY idx_att_task (task_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='随访附件表';
 
+-- F4-05 记录复核：设计文档 10 张业务表之外的最小补充，需回写《数据存储设计说明书》
+CREATE TABLE IF NOT EXISTS followup_review (
+  id            BIGINT       NOT NULL AUTO_INCREMENT,
+  record_id     BIGINT       NOT NULL COMMENT '关联随访记录',
+  reviewer_id   BIGINT       NOT NULL COMMENT '复核人（家庭医生）',
+  review_status VARCHAR(10)  NOT NULL COMMENT '通过/退回修改',
+  review_note   VARCHAR(255) DEFAULT NULL COMMENT '复核意见（退回时必填）',
+  reviewed_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_review_record (record_id, reviewed_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='随访记录复核表';
+
 CREATE TABLE IF NOT EXISTS alert (
   id              BIGINT      NOT NULL AUTO_INCREMENT,
   patient_id      BIGINT      NOT NULL,

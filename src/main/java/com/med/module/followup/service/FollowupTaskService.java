@@ -1,7 +1,11 @@
 package com.med.module.followup.service;
 
+import com.med.common.BizException;
 import com.med.common.PageResult;
+import com.med.common.ResultCode;
+import com.med.module.followup.dto.RecordReviewRequest;
 import com.med.module.followup.mapper.FollowupTaskMapper;
+import com.med.module.followup.vo.RecordReviewVO;
 import com.med.module.followup.vo.TaskSummaryVO;
 import com.med.module.followup.vo.TaskVO;
 import com.med.security.LoginUser;
@@ -14,8 +18,9 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * 随访任务清单（F4-01）：医生和护士按日查看待随访任务，
- * 按到期时间升序、风险等级降序排序，逾期任务带「逾期 N 天」标识。
+ * 随访任务清单（F4-01）与随访记录复核（F4-05）。
+ * 清单：按到期时间升序、风险等级降序排序，逾期任务带「逾期 N 天」标识。
+ * 复核：家庭医生抽查记录，完整率展示，通过/退回修改并留复核意见。
  * 口径与 F3-02 一致：管理员看全部，其他角色按所属团队过滤。
  */
 @Service
@@ -24,6 +29,7 @@ public class FollowupTaskService {
     private static final String LEVEL_ADMIN = "ADMIN";
     private static final Set<String> STATUSES = Set.of("待执行", "已完成");
     private static final Set<String> RISK_LEVELS = Set.of("低危", "中危", "高危", "极高危");
+    private static final Set<String> REVIEW_STATUSES = Set.of("通过", "退回修改");
 
     private final FollowupTaskMapper taskMapper;
 
@@ -63,6 +69,35 @@ public class FollowupTaskService {
         vo.setFinishedThisMonth(taskMapper.countFinishedThisMonth(team));
         vo.setPendingReview(0);
         return vo;
+    }
+
+    // ---------------- F4-05 记录复核 ----------------
+
+    /** 复核列表：近 30 天随访记录 + 完整率 + 最新复核状态（护士可看退回意见待办） */
+    public List<RecordReviewVO> reviewList() {
+        LoginUser user = UserContext.require();
+        String team = LEVEL_ADMIN.equalsIgnoreCase(user.role()) ? null : user.team();
+        return taskMapper.selectReviewList(team);
+    }
+
+    /** 复核：通过 / 退回修改（退回须填意见，TC-F4-06），每次复核留痕 */
+    public RecordReviewVO review(Long recordId, RecordReviewRequest req) {
+        if (!REVIEW_STATUSES.contains(req.getReviewStatus())) {
+            throw new BizException(ResultCode.PARAM_ERROR.code(), "复核结论仅支持：通过/退回修改");
+        }
+        if ("退回修改".equals(req.getReviewStatus()) && !StringUtils.hasText(req.getReviewNote())) {
+            throw new BizException(ResultCode.PARAM_ERROR.code(), "退回修改必须填写复核意见");
+        }
+        if (taskMapper.countRecord(recordId) == 0) {
+            throw new BizException(ResultCode.NOT_FOUND.code(), "随访记录不存在");
+        }
+        LoginUser user = UserContext.require();
+        taskMapper.insertReview(recordId, user.id(), req.getReviewStatus(),
+                StringUtils.hasText(req.getReviewNote()) ? req.getReviewNote().trim() : null);
+        return taskMapper.selectReviewList(null).stream()
+                .filter(r -> r.getRecordId().equals(recordId))
+                .findFirst()
+                .orElseThrow(() -> new BizException(ResultCode.NOT_FOUND.code(), "随访记录不存在"));
     }
 
     private String trimToNull(String v) {
