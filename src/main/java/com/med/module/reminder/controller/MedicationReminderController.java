@@ -7,6 +7,7 @@ import com.med.module.reminder.dto.ReminderCreateRequest;
 import com.med.module.reminder.dto.ReminderUpdateRequest;
 import com.med.module.reminder.service.MedicationReminderService;
 import com.med.module.reminder.vo.MedicationReminderVO;
+import com.med.module.reminder.vo.FollowupVO;
 import com.med.module.reminder.vo.ReminderRecordVO;
 import com.med.module.reminder.vo.ReminderSummaryVO;
 import io.swagger.v3.oas.annotations.Operation;
@@ -23,6 +24,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.LocalDate;
+import java.util.List;
 
 /**
  * 用药提醒接口（F5-02 用药提醒设置）。
@@ -93,5 +95,11 @@ public class MedicationReminderController {
     @GetMapping("/records/summary")
     public ApiResponse<ReminderSummaryVO> summary() {
         return ApiResponse.ok(reminderService.summary());
+    }
+
+    @Operation(summary = "漏服跟进名单（F5-05：最近 3 次提醒全部未确认的患者，护士电话核实并调整提醒方式）")
+    @GetMapping("/followups")
+    public ApiResponse<List<FollowupVO>> followups() {
+        return ApiResponse.ok(reminderService.followupList());
     }
 }
