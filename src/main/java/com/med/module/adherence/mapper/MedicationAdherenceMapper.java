@@ -46,6 +46,10 @@ public interface MedicationAdherenceMapper {
             + "WHERE m.id = #{medicationId} AND p.status = '在管'")
     long countMedicationOfActivePatient(@Param("medicationId") Long medicationId);
 
+    /** 按用药方案取所属患者ID（写入前做数据范围校验用） */
+    @Select("SELECT patient_id FROM medication WHERE id = #{medicationId}")
+    Long findPatientIdByMedication(@Param("medicationId") Long medicationId);
+
     @Select("SELECT " + VO_COLUMNS + " FROM medication_adherence_record a "
             + "JOIN patient p ON p.id = a.patient_id "
             + "JOIN medication m ON m.id = a.medication_id "
@@ -65,12 +69,16 @@ public interface MedicationAdherenceMapper {
             + "<if test='level != null and level != \"\"'> AND a.level_result = #{level}</if>"
             + "<if test='startDate != null'> AND a.record_date &gt;= #{startDate}</if>"
             + "<if test='endDate != null'> AND a.record_date &lt;= #{endDate}</if>"
+            + "<if test='teamName != null and teamName != \"\"'>"
+            + " AND EXISTS (SELECT 1 FROM doctor td WHERE td.id = p.doctor_id AND td.team_name = #{teamName})"
+            + "</if>"
             + "</where>"
             + " ORDER BY a.record_date DESC, a.id DESC LIMIT #{size} OFFSET #{offset}"
             + "</script>")
     List<AdherenceRecordVO> selectPage(@Param("patientId") Long patientId, @Param("medicationId") Long medicationId,
                                        @Param("keyword") String keyword, @Param("level") String level,
                                        @Param("startDate") LocalDate startDate, @Param("endDate") LocalDate endDate,
+                                       @Param("teamName") String teamName,
                                        @Param("offset") int offset, @Param("size") int size);
 
     @Select("<script>"
@@ -86,11 +94,15 @@ public interface MedicationAdherenceMapper {
             + "<if test='level != null and level != \"\"'> AND a.level_result = #{level}</if>"
             + "<if test='startDate != null'> AND a.record_date &gt;= #{startDate}</if>"
             + "<if test='endDate != null'> AND a.record_date &lt;= #{endDate}</if>"
+            + "<if test='teamName != null and teamName != \"\"'>"
+            + " AND EXISTS (SELECT 1 FROM doctor td WHERE td.id = p.doctor_id AND td.team_name = #{teamName})"
+            + "</if>"
             + "</where>"
             + "</script>")
     long countPage(@Param("patientId") Long patientId, @Param("medicationId") Long medicationId,
                    @Param("keyword") String keyword, @Param("level") String level,
-                   @Param("startDate") LocalDate startDate, @Param("endDate") LocalDate endDate);
+                   @Param("startDate") LocalDate startDate, @Param("endDate") LocalDate endDate,
+                   @Param("teamName") String teamName);
 
     @Select("SELECT m.id AS medicationId, m.patient_id AS patientId, p.name AS patientName, m.drug_name AS drugName "
             + "FROM medication m JOIN patient p ON p.id = m.patient_id "

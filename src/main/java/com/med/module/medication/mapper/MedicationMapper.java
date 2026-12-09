@@ -52,11 +52,15 @@ public interface MedicationMapper {
             + " AND (p.name LIKE CONCAT('%', #{keyword}, '%') OR p.patient_no LIKE CONCAT('%', #{keyword}, '%'))"
             + "</if>"
             + "<if test='adherence != null and adherence != \"\"'> AND m.adherence_level = #{adherence}</if>"
+            + "<if test='teamName != null and teamName != \"\"'>"
+            + " AND EXISTS (SELECT 1 FROM doctor d WHERE d.id = p.doctor_id AND d.team_name = #{teamName})"
+            + "</if>"
             + "</where>"
             + " ORDER BY m.start_date DESC, m.id DESC LIMIT #{size} OFFSET #{offset}"
             + "</script>")
     List<MedicationVO> selectPage(@Param("patientId") Long patientId, @Param("keyword") String keyword,
                                   @Param("adherence") String adherence,
+                                  @Param("teamName") String teamName,
                                   @Param("offset") int offset, @Param("size") int size);
 
     @Select("<script>"
@@ -67,24 +71,30 @@ public interface MedicationMapper {
             + " AND (p.name LIKE CONCAT('%', #{keyword}, '%') OR p.patient_no LIKE CONCAT('%', #{keyword}, '%'))"
             + "</if>"
             + "<if test='adherence != null and adherence != \"\"'> AND m.adherence_level = #{adherence}</if>"
+            + "<if test='teamName != null and teamName != \"\"'>"
+            + " AND EXISTS (SELECT 1 FROM doctor d WHERE d.id = p.doctor_id AND d.team_name = #{teamName})"
+            + "</if>"
             + "</where>"
             + "</script>")
     long countPage(@Param("patientId") Long patientId, @Param("keyword") String keyword,
-                   @Param("adherence") String adherence);
+                   @Param("adherence") String adherence, @Param("teamName") String teamName);
 
     /** 患者是否存在且在管（建档前不允许登记用药） */
     @Select("SELECT COUNT(1) FROM patient WHERE id = #{patientId} AND status = '在管'")
     long countActivePatient(@Param("patientId") Long patientId);
 
     @Select("<script>"
-            + "SELECT id, patient_no AS patientNo, name, risk_level AS riskLevel FROM patient"
+            + "SELECT p.id, p.patient_no AS patientNo, p.name, p.risk_level AS riskLevel"
+            + " FROM patient p LEFT JOIN doctor d ON d.id = p.doctor_id"
             + "<where>"
-            + " status = '在管'"
+            + " p.status = '在管'"
             + "<if test='keyword != null and keyword != \"\"'>"
-            + " AND (name LIKE CONCAT('%', #{keyword}, '%') OR patient_no LIKE CONCAT('%', #{keyword}, '%'))"
+            + " AND (p.name LIKE CONCAT('%', #{keyword}, '%') OR p.patient_no LIKE CONCAT('%', #{keyword}, '%'))"
             + "</if>"
+            + "<if test='teamName != null and teamName != \"\"'> AND d.team_name = #{teamName}</if>"
             + "</where>"
-            + " ORDER BY id DESC LIMIT 20"
+            + " ORDER BY p.id DESC LIMIT 20"
             + "</script>")
-    List<PatientOptionVO> selectPatientOptions(@Param("keyword") String keyword);
+    List<PatientOptionVO> selectPatientOptions(@Param("keyword") String keyword,
+                                              @Param("teamName") String teamName);
 }
