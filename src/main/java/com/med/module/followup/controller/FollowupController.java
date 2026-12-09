@@ -16,6 +16,8 @@ import com.med.module.followup.vo.LostFollowupVO;
 import com.med.module.followup.vo.PlanChangeVO;
 import com.med.module.followup.vo.PlanVO;
 import com.med.module.followup.vo.SpecVO;
+import com.med.module.followup.vo.ScriptVO;
+import com.med.module.followup.vo.SummaryDraftVO;
 import com.med.module.followup.vo.TaskExecuteVO;
 import com.med.module.followup.vo.TaskSummaryVO;
 import com.med.module.followup.vo.TaskVO;
@@ -133,6 +135,20 @@ public class FollowupController {
     public ApiResponse<TaskVO> complete(@PathVariable Long id,
                                         @Valid @RequestBody TaskCompleteRequest req) {
         return ApiResponse.ok(executeService.complete(id, req));
+    }
+
+    @Operation(summary = "话术提纲生成（F4-04：含上次结论回顾与本次核实项，可编辑）")
+    @GetMapping("/tasks/{id}/script")
+    public ApiResponse<ScriptVO> script(@PathVariable Long id) {
+        return ApiResponse.ok(executeService.script(id));
+    }
+
+    @Operation(summary = "摘要草稿生成（F4-04：智能生成仅供参考，不采纳不入档不计考核，TC-F4-05）",
+            description = "基于执行表单已填内容生成结构化摘要草稿，仅返回文本；采纳后由前端标注来源随记录入库")
+    @PostMapping("/tasks/{id}/summary-draft")
+    public ApiResponse<SummaryDraftVO> summaryDraft(@PathVariable Long id,
+                                                    @RequestBody TaskCompleteRequest req) {
+        return ApiResponse.ok(executeService.draftSummary(id, req));
     }
 
     @Operation(summary = "上传随访附件（F4-03：单个文件 ≤5MB，TC-F4-07）")
