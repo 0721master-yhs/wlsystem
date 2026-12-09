@@ -10,11 +10,13 @@ import com.med.module.followup.dto.UpdateSpecRequest;
 import com.med.module.followup.service.FollowupExecuteService;
 import com.med.module.followup.service.FollowupService;
 import com.med.module.followup.service.FollowupTaskService;
+import com.med.module.followup.service.PlanSuggestionService;
 import com.med.module.followup.vo.AttachmentVO;
 import com.med.module.followup.vo.GenerateResultVO;
 import com.med.module.followup.vo.LostDetectResultVO;
 import com.med.module.followup.vo.LostFollowupVO;
 import com.med.module.followup.vo.PlanChangeVO;
+import com.med.module.followup.vo.PlanSuggestionVO;
 import com.med.module.followup.vo.PlanVO;
 import com.med.module.followup.vo.RecordReviewVO;
 import com.med.module.followup.vo.SpecVO;
@@ -58,13 +60,16 @@ public class FollowupController {
 
     private final FollowupService followupService;
     private final FollowupTaskService taskService;
+    private final PlanSuggestionService suggestionService;
     private final FollowupExecuteService executeService;
 
     public FollowupController(FollowupService followupService, FollowupTaskService taskService,
-                              FollowupExecuteService executeService) {
+                              FollowupExecuteService executeService,
+                              PlanSuggestionService suggestionService) {
         this.followupService = followupService;
         this.taskService = taskService;
         this.executeService = executeService;
+        this.suggestionService = suggestionService;
     }
 
     @Operation(summary = "随访规范列表（F3-01）", description = "可按病种、分层过滤；返回带频次文案")
@@ -202,6 +207,15 @@ public class FollowupController {
     @GetMapping("/plans/{id}/changes")
     public ApiResponse<List<PlanChangeVO>> changes(@PathVariable Long id) {
         return ApiResponse.ok(followupService.planChanges(id));
+    }
+
+    @Operation(summary = "随访计划建议（F3-03）",
+            description = "规则版建议引擎：结合风险分层、规范基线、近 30 天指标与预警、依从性、上次随访与失访史，"
+                    + "给出建议间隔/方式/日期及依据；仅作参考，不修改计划")
+    @GetMapping("/plans/suggestion")
+    public ApiResponse<PlanSuggestionVO> suggestion(@RequestParam Long patientId,
+                                                    @RequestParam(required = false) Long diseaseId) {
+        return ApiResponse.ok(suggestionService.suggest(patientId, diseaseId));
     }
 
     @Operation(summary = "失访识别（F3-05）",

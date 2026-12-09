@@ -435,6 +435,24 @@ Check "review missing record rejected" ($reviewMissing.Body.code -eq 40400) "cod
 $reviewBad = Post-Json "$BaseUrl/api/followup/records/1/review" (@{ reviewStatus = "退回修改" } | ConvertTo-Json -Compress) $auth
 Check "review reject needs note" ($reviewBad.Body.code -eq 40000) "code=$($reviewBad.Body.code)"
 
+Write-Host "`n=== 16. plan suggestion (F3-03) ==="
+$sg = Get-Json "$BaseUrl/api/followup/plans/suggestion?patientId=1" $auth
+Check "suggestion returns code=0" ($sg.Body.code -eq 0) "code=$($sg.Body.code)"
+Check "suggestion has base freq" ($sg.Body.data.baseFreqDays -gt 0) "base=$($sg.Body.data.baseFreqDays)"
+Check "suggestion freq positive" ($sg.Body.data.suggestedFreqDays -gt 0) "freq=$($sg.Body.data.suggestedFreqDays)"
+Check "suggestion freq not looser than base" ($sg.Body.data.suggestedFreqDays -le $sg.Body.data.baseFreqDays) "freq=$($sg.Body.data.suggestedFreqDays) base=$($sg.Body.data.baseFreqDays)"
+Check "suggestion way is valid" ($sg.Body.data.suggestedWay -match '^(门诊随访|电话随访|上门随访|集中随访)$') "way=$($sg.Body.data.suggestedWay)"
+Check "suggestion date in future" ([datetime]$sg.Body.data.suggestedDate -gt (Get-Date).Date) "date=$($sg.Body.data.suggestedDate)"
+Check "suggestion priority is valid" ($sg.Body.data.priority -match '^(高|中|低)$') "priority=$($sg.Body.data.priority)"
+Check "suggestion has factors" ($sg.Body.data.factors.Count -ge 5) "count=$($sg.Body.data.factors.Count)"
+Check "suggestion is rule based" ($sg.Body.data.aiGenerated -eq $false) "aiGenerated=$($sg.Body.data.aiGenerated)"
+
+$sgMissing = Get-Json "$BaseUrl/api/followup/plans/suggestion?patientId=999999" $auth
+Check "suggestion missing patient rejected" ($sgMissing.Body.code -eq 40400) "code=$($sgMissing.Body.code)"
+
+$sgNoDisease = Get-Json "$BaseUrl/api/followup/plans/suggestion?patientId=2" $auth
+Check "suggestion without disease handled" (($sgNoDisease.Body.code -eq 40000) -or ($sgNoDisease.Body.code -eq 0)) "code=$($sgNoDisease.Body.code)"
+
 Write-Host ""
 Write-Host ("RESULT: " + $script:passCount + " passed, " + $script:failCount + " failed") -ForegroundColor Yellow
 if ($script:failCount -gt 0) { exit 1 } else { exit 0 }
