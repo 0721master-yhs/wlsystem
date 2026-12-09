@@ -28,6 +28,12 @@ public class LostFollowupVO {
     private String doctorName;
     private String teamName;
 
+    /** 频次文案（调整时回显） */
+    private String freqText;
+
+    /** 随访方式（调整时回显） */
+    private String way;
+
     /** 计划状态 */
     private String planStatus;
 

@@ -251,6 +251,23 @@ CREATE TABLE IF NOT EXISTS followup_lost_log (
   KEY idx_lost_patient (patient_id, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='失访标记与恢复记录（F3-05）';
 
+CREATE TABLE IF NOT EXISTS followup_plan_change (
+  id          BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
+  plan_id     BIGINT       NOT NULL COMMENT '随访计划ID',
+  patient_id  BIGINT       NOT NULL COMMENT '患者ID',
+  from_date   DATE         DEFAULT NULL COMMENT '原下次随访日期',
+  to_date     DATE         DEFAULT NULL COMMENT '新下次随访日期',
+  from_freq   VARCHAR(20)  DEFAULT NULL COMMENT '原频次',
+  to_freq     VARCHAR(20)  DEFAULT NULL COMMENT '新频次',
+  from_way    VARCHAR(20)  DEFAULT NULL COMMENT '原随访方式',
+  to_way      VARCHAR(20)  DEFAULT NULL COMMENT '新随访方式',
+  reason      VARCHAR(200) NOT NULL COMMENT '调整原因',
+  operator    VARCHAR(32)  DEFAULT NULL COMMENT '操作人',
+  created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_change_plan (plan_id, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='随访计划调整留痕（F3-04）';
+
 CREATE TABLE IF NOT EXISTS sys_user (
   id          BIGINT      NOT NULL AUTO_INCREMENT COMMENT '用户ID',
   username    VARCHAR(32) NOT NULL COMMENT '登录账号',

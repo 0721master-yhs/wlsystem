@@ -1,6 +1,7 @@
 package com.med.module.followup.mapper;
 
 import com.med.module.followup.vo.LostFollowupVO;
+import com.med.module.followup.vo.PlanChangeVO;
 import com.med.module.followup.vo.PlanVO;
 import com.med.module.followup.vo.SpecVO;
 import org.apache.ibatis.annotations.Mapper;
@@ -93,6 +94,40 @@ public interface FollowupMapper {
                       @Param("overdueDays") Integer overdueDays,
                       @Param("action") String action,
                       @Param("operator") String operator);
+
+    // ---------- F3-04 计划调整 ----------
+
+    /** 取计划当前值（含团队，用于范围校验） */
+    com.med.module.followup.vo.LostFollowupVO selectPlanForAdjust(@Param("planId") Long planId);
+
+    /** 更新计划的日期 / 频次 / 方式 */
+    int updatePlanSchedule(@Param("planId") Long planId,
+                           @Param("nextDate") java.time.LocalDate nextDate,
+                           @Param("freqText") String freqText,
+                           @Param("way") String way);
+
+    int insertPlanChange(@Param("planId") Long planId,
+                         @Param("patientId") Long patientId,
+                         @Param("fromDate") java.time.LocalDate fromDate,
+                         @Param("toDate") java.time.LocalDate toDate,
+                         @Param("fromFreq") String fromFreq,
+                         @Param("toFreq") String toFreq,
+                         @Param("fromWay") String fromWay,
+                         @Param("toWay") String toWay,
+                         @Param("reason") String reason,
+                         @Param("operator") String operator);
+
+    java.util.List<PlanChangeVO> selectPlanChanges(@Param("planId") Long planId);
+
+    /** 取已存在计划的 ID（同患者+病种+年度） */
+    Long selectPlanId(@Param("patientId") Long patientId,
+                      @Param("diseaseId") Long diseaseId,
+                      @Param("planYear") String planYear);
+
+    /** 该计划的手工调整次数（>0 表示被人工调整过，重新生成时应保留） */
+    int countChangesByPlan(@Param("planId") Long planId);
+
+
 
     /**
      * 生成计划的输入行：患者 + 病种 + 分层 + 团队。
