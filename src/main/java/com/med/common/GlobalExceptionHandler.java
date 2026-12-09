@@ -8,6 +8,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -66,6 +67,19 @@ public class GlobalExceptionHandler {
     @ResponseStatus(HttpStatus.BAD_REQUEST)
     public ApiResponse<Void> handleTypeMismatch(MethodArgumentTypeMismatchException ex, HttpServletRequest request) {
         String message = "参数「" + ex.getName() + "」取值不合法：" + ex.getValue();
+        request.setAttribute("com.med.audit.error", message);
+        return ApiResponse.fail(ResultCode.PARAM_ERROR.code(), message);
+    }
+
+    /**
+     * 缺少必填的查询参数，例如 PUT /api/users/{id}/status 没带 ?status=0。
+     * 按参数错误返回 400，避免落到 500「系统繁忙」让调用方误以为服务挂了。
+     */
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public ApiResponse<Void> handleMissingParam(MissingServletRequestParameterException ex,
+                                                HttpServletRequest request) {
+        String message = "缺少必填参数「" + ex.getParameterName() + "」";
         request.setAttribute("com.med.audit.error", message);
         return ApiResponse.fail(ResultCode.PARAM_ERROR.code(), message);
     }
