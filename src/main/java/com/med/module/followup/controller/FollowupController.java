@@ -10,6 +10,7 @@ import com.med.module.followup.dto.UpdateSpecRequest;
 import com.med.module.followup.service.FollowupExecuteService;
 import com.med.module.followup.service.FollowupService;
 import com.med.module.followup.service.FollowupTaskService;
+import com.med.module.followup.service.FollowupTaskGenerateService;
 import com.med.module.followup.service.PlanSuggestionService;
 import com.med.module.followup.vo.AttachmentVO;
 import com.med.module.followup.vo.GenerateResultVO;
@@ -23,6 +24,7 @@ import com.med.module.followup.vo.SpecVO;
 import com.med.module.followup.vo.ScriptVO;
 import com.med.module.followup.vo.SummaryDraftVO;
 import com.med.module.followup.vo.TaskExecuteVO;
+import com.med.module.followup.vo.TaskGenerateResultVO;
 import com.med.module.followup.vo.TaskSummaryVO;
 import com.med.module.followup.vo.TaskVO;
 import com.med.security.AuditOp;
@@ -61,15 +63,18 @@ public class FollowupController {
     private final FollowupService followupService;
     private final FollowupTaskService taskService;
     private final PlanSuggestionService suggestionService;
+    private final FollowupTaskGenerateService taskGenerateService;
     private final FollowupExecuteService executeService;
 
     public FollowupController(FollowupService followupService, FollowupTaskService taskService,
                               FollowupExecuteService executeService,
-                              PlanSuggestionService suggestionService) {
+                              PlanSuggestionService suggestionService,
+                              FollowupTaskGenerateService taskGenerateService) {
         this.followupService = followupService;
         this.taskService = taskService;
         this.executeService = executeService;
         this.suggestionService = suggestionService;
+        this.taskGenerateService = taskGenerateService;
     }
 
     @Operation(summary = "随访规范列表（F3-01）", description = "可按病种、分层过滤；返回带频次文案")
@@ -122,6 +127,15 @@ public class FollowupController {
             @RequestParam(required = false) Integer size) {
         return ApiResponse.ok(taskService.tasks(
                 date, status, overdue, riskLevel, way, executorId, keyword, page, size));
+    }
+
+    @Operation(summary = "生成随访任务（按计划到期批量生成，幂等）",
+            description = "扫描「执行中」且下次随访日期 <= 今天+days 的计划，为每条计划生成一条「常规随访」任务；"
+                    + "同一计划同一天只生成一次；非管理员只处理本团队")
+    @RequirePerm("task:exec")
+    @PostMapping("/tasks/generate")
+    public ApiResponse<TaskGenerateResultVO> generateTasks(@RequestParam(required = false) Integer days) {
+        return ApiResponse.ok(taskGenerateService.generate(days));
     }
 
     @Operation(summary = "任务统计（F4-01：待执行/今日到期/逾期/本月已完成）")

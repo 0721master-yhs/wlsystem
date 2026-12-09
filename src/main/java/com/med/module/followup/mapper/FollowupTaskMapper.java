@@ -8,7 +8,9 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 import java.time.LocalDate;
+import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 随访任务 Mapper（F4-01 任务清单 + F4-02/F4-03 随访执行），
@@ -75,6 +77,22 @@ public interface FollowupTaskMapper {
                          @Param("fileSize") long fileSize);
 
     /** 任务的附件列表 */
+
+    // ---------- 任务生成（F4 与 F3-02 衔接） ----------
+
+    /** 到期待生成任务的计划：执行中 + 患者在管 + next_date <= limit */
+    List<Map<String, Object>> selectPlansForTask(@Param("limit") LocalDate limit,
+                                                 @Param("teamName") String teamName);
+
+    /** 同一计划 + 同一计划日期是否已有任务 */
+    int existsTask(@Param("planId") Long planId, @Param("planDate") LocalDate planDate);
+
+    /** 生成任务 */
+    int insertGeneratedTask(@Param("planId") Long planId,
+                            @Param("planDate") LocalDate planDate,
+                            @Param("executorId") Long executorId,
+                            @Param("riskLevel") String riskLevel);
+
     List<AttachmentVO> selectAttachments(@Param("taskId") Long taskId);
 
     /** 按 id 取附件（下载用） */

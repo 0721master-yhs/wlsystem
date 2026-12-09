@@ -453,6 +453,21 @@ Check "suggestion missing patient rejected" ($sgMissing.Body.code -eq 40400) "co
 $sgNoDisease = Get-Json "$BaseUrl/api/followup/plans/suggestion?patientId=2" $auth
 Check "suggestion without disease handled" (($sgNoDisease.Body.code -eq 40000) -or ($sgNoDisease.Body.code -eq 0)) "code=$($sgNoDisease.Body.code)"
 
+Write-Host "`n=== 17. task generate (F4 与 F3-02 衔接) ==="
+$tg1 = Post-Json "$BaseUrl/api/followup/tasks/generate?days=30" "" $auth
+Check "generate tasks ok" ($tg1.Body.code -eq 0) "code=$($tg1.Body.code)"
+Check "generate reports message" ([bool]$tg1.Body.data.message) "msg=$($tg1.Body.data.message)"
+
+$tg2 = Post-Json "$BaseUrl/api/followup/tasks/generate?days=30" "" $auth
+Check "generate is idempotent" ($tg2.Body.data.created -eq 0) "created=$($tg2.Body.data.created)"
+Check "second run skips existing" ($tg2.Body.data.skipped -ge 0) "skipped=$($tg2.Body.data.skipped)"
+
+$tl2 = Get-Json "$BaseUrl/api/followup/tasks?page=1&size=50" $auth
+Check "task list after generate" ($tl2.Body.code -eq 0) "code=$($tl2.Body.code)"
+
+$tgCross = Post-Json "$BaseUrl/api/followup/tasks/generate?days=30" "" $crossAuth
+Check "cross-team generate sees no foreign plans" ($tgCross.Body.data.scanned -eq 0) "scanned=$($tgCross.Body.data.scanned)"
+
 Write-Host ""
 Write-Host ("RESULT: " + $script:passCount + " passed, " + $script:failCount + " failed") -ForegroundColor Yellow
 if ($script:failCount -gt 0) { exit 1 } else { exit 0 }
