@@ -1,0 +1,255 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.med.module.alert.mapper.AlertMapper">
+
+    <sql id="teamScope">
+        <if test="teamName != null and teamName != ''">
+            AND d.team_name = #{teamName}
+        </if>
+    </sql>
+
+    <sql id="dateScope">
+        <if test="from != null">AND a.trigger_date &gt;= #{from}</if>
+        <if test="to != null">AND a.trigger_date &lt;= #{to}</if>
+    </sql>
+
+    <insert id="insert" parameterType="com.med.module.alert.entity.AlertRecord"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO alert (patient_id, alert_type, level, trigger_reason, trigger_date,
+                           handler_id, handle_status, deadline, metric_id)
+        VALUES (#{patientId}, #{alertType}, #{level}, #{triggerReason}, #{triggerDate},
+                #{handlerId}, #{handleStatus}, #{deadline}, #{metricId})
+    </insert>
+
+    <select id="selectById" resultType="com.med.module.alert.entity.AlertRecord">
+        SELECT id, patient_id, alert_type, level, trigger_reason, trigger_date, handler_id,
+               handle_status, handle_note, deadline, closed_at, metric_id, response_hours,
+               escalate_flag, created_at
+        FROM alert WHERE id = #{id}
+    </select>
+
+    <select id="selectOpen" resultType="com.med.module.alert.entity.AlertRecord">
+        SELECT id, patient_id, alert_type, level, trigger_reason, trigger_date, handler_id,
+               handle_status, handle_note, deadline, closed_at, metric_id, response_hours,
+               escalate_flag, created_at
+        FROM alert
+        WHERE patient_id = #{patientId}
+          AND alert_type = #{alertType}
+          AND handle_status &lt;&gt; '已闭环'
+        ORDER BY id DESC
+        LIMIT 1
+    </select>
+
+    <select id="selectPage" resultType="com.med.module.alert.vo.AlertItemVO">
+        SELECT a.id,
+               a.patient_id     AS patientId,
+               p.name           AS patientName,
+               a.alert_type     AS alertType,
+               a.level,
+               a.trigger_reason AS triggerReason,
+               a.trigger_date   AS triggerDate,
+               h.name           AS handlerName,
+               a.handle_status  AS handleStatus,
+               a.deadline,
+               a.metric_id      AS metricId,
+               CASE WHEN a.handle_status &lt;&gt; '已闭环'
+                          AND a.deadline IS NOT NULL
+                          AND a.deadline &lt; NOW() THEN 1 ELSE 0 END AS overdue
+        FROM alert a
+        JOIN patient p ON p.id = a.patient_id
+        LEFT JOIN doctor d ON d.id = p.doctor_id
+        LEFT JOIN doctor h ON h.id = a.handler_id
+        WHERE 1 = 1
+        <if test="level != null and level != ''">AND a.level = #{level}</if>
+        <if test="handleStatus != null and handleStatus != ''">AND a.handle_status = #{handleStatus}</if>
+        <include refid="teamScope"/>
+        ORDER BY CASE WHEN a.handle_status = '已闭环' THEN 1 ELSE 0 END,
+                 FIELD(a.level, '紧急', '较重', '一般'),
+                 a.trigger_date DESC, a.id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countPage" resultType="long">
+        SELECT COUNT(1)
+        FROM alert a
+        JOIN patient p ON p.id = a.patient_id
+        LEFT JOIN doctor d ON d.id = p.doctor_id
+        WHERE 1 = 1
+        <if test="level != null and level != ''">AND a.level = #{level}</if>
+        <if test="handleStatus != null and handleStatus != ''">AND a.handle_status = #{handleStatus}</if>
+        <include refid="teamScope"/>
+    </select>
+
+    <select id="selectDetail" resultType="com.med.module.alert.vo.AlertDetailVO">
+        SELECT a.id,
+               a.patient_id     AS patientId,
+               p.name           AS patientName,
+               a.alert_type     AS alertType,
+               a.level,
+               a.trigger_reason AS triggerReason,
+               a.trigger_date   AS triggerDate,
+               h.name           AS handlerName,
+               a.handle_status  AS handleStatus,
+               a.deadline,
+               a.metric_id      AS metricId,
+               a.handle_note    AS handleNote,
+               a.closed_at      AS closedAt,
+               a.response_hours AS responseHours,
+               a.escalate_flag  AS escalateFlag,
+               CASE WHEN a.handle_status &lt;&gt; '已闭环'
+                          AND a.deadline IS NOT NULL
+                          AND a.deadline &lt; NOW() THEN 1 ELSE 0 END AS overdue
+        FROM alert a
+        JOIN patient p ON p.id = a.patient_id
+        LEFT JOIN doctor d ON d.id = p.doctor_id
+        LEFT JOIN doctor h ON h.id = a.handler_id
+        WHERE a.id = #{id}
+        <include refid="teamScope"/>
+    </select>
+
+    <update id="updateHandle">
+        UPDATE alert
+        SET handle_status = #{handleStatus},
+            handle_note = #{handleNote},
+            closed_at = #{closedAt},
+            response_hours = COALESCE(#{responseHours}, response_hours)
+        WHERE id = #{id}
+    </update>
+
+    <update id="updateDispatch">
+        UPDATE alert
+        SET handler_id = #{handlerId},
+            deadline = #{deadline},
+            handle_status = CASE WHEN handle_status = '待处置' THEN '处置中' ELSE handle_status END
+        WHERE id = #{id}
+    </update>
+
+    <update id="updateFromMetric">
+        UPDATE alert
+        SET level = #{level},
+            trigger_reason = #{reason},
+            trigger_date = #{triggerDate},
+            metric_id = #{metricId},
+            deadline = #{deadline},
+            escalate_flag = 0
+        WHERE id = #{id}
+    </update>
+
+    <update id="closeByMetric">
+        UPDATE alert
+        SET handle_status = '已闭环',
+            handle_note = #{note},
+            closed_at = NOW(),
+            response_hours = COALESCE(response_hours, TIMESTAMPDIFF(MINUTE, created_at, NOW()) / 60)
+        WHERE metric_id = #{metricId}
+          AND handle_status &lt;&gt; '已闭环'
+    </update>
+
+    <select id="selectSummary" resultType="java.util.HashMap">
+        SELECT COUNT(1) AS total,
+               SUM(CASE WHEN a.handle_status = '已闭环' THEN 1 ELSE 0 END) AS closed,
+               AVG(CASE WHEN a.response_hours IS NOT NULL THEN a.response_hours END) AS avgResponseHours
+        FROM alert a
+        JOIN patient p ON p.id = a.patient_id
+        LEFT JOIN doctor d ON d.id = p.doctor_id
+        WHERE 1 = 1
+        <include refid="dateScope"/>
+        <include refid="teamScope"/>
+    </select>
+
+    <select id="selectLevelStats" resultType="com.med.module.alert.vo.LevelStatVO">
+        SELECT a.level AS level,
+               COUNT(1) AS total,
+               SUM(CASE WHEN a.handle_status = '已闭环' THEN 1 ELSE 0 END) AS closed
+        FROM alert a
+        JOIN patient p ON p.id = a.patient_id
+        LEFT JOIN doctor d ON d.id = p.doctor_id
+        WHERE 1 = 1
+        <include refid="dateScope"/>
+        <include refid="teamScope"/>
+        GROUP BY a.level
+        ORDER BY FIELD(a.level, '紧急', '较重', '一般')
+    </select>
+
+    <select id="selectTypeStats" resultType="com.med.module.alert.vo.TypeStatVO">
+        SELECT a.alert_type AS type, COUNT(1) AS total
+        FROM alert a
+        JOIN patient p ON p.id = a.patient_id
+        LEFT JOIN doctor d ON d.id = p.doctor_id
+        WHERE 1 = 1
+        <include refid="dateScope"/>
+        <include refid="teamScope"/>
+        GROUP BY a.alert_type
+        ORDER BY total DESC
+    </select>
+
+    <select id="countRecentAbnormal" resultType="int">
+        SELECT COUNT(1)
+        FROM health_metric
+        WHERE patient_id = #{patientId}
+          AND metric_type = #{metricType}
+          AND abnormal_flag = 1
+          AND measure_date &gt;= #{since}
+    </select>
+
+    <select id="selectActivePlan" resultType="java.util.HashMap">
+        SELECT id AS planId, doctor_id AS doctorId
+        FROM followup_plan
+        WHERE patient_id = #{patientId} AND status = '执行中'
+        ORDER BY id DESC
+        LIMIT 1
+    </select>
+
+    <insert id="insertTask">
+        INSERT INTO followup_task (plan_id, task_type, plan_date, executor_id, risk_level, status)
+        VALUES (#{planId}, '复诊随访', #{planDate}, #{executorId}, #{riskLevel}, '待执行')
+    </insert>
+
+    <select id="selectRules" resultType="com.med.module.alert.vo.AlertRuleVO">
+        SELECT r.id,
+               r.disease_id   AS diseaseId,
+               s.disease_name AS diseaseName,
+               r.alert_type   AS alertType,
+               r.metric_type  AS metricType,
+               r.upper_limit  AS upperLimit,
+               r.lower_limit  AS lowerLimit,
+               r.level,
+               r.window_days  AS windowDays,
+               r.status
+        FROM alert_rule r
+        JOIN disease s ON s.id = r.disease_id
+        WHERE 1 = 1
+        <if test="diseaseId != null">AND r.disease_id = #{diseaseId}</if>
+        ORDER BY r.disease_id, FIELD(r.metric_type, '血压', '空腹血糖', '餐后血糖', '心率')
+    </select>
+
+    <select id="selectRuleByMetric" resultType="com.med.module.alert.vo.AlertRuleVO">
+        SELECT r.id,
+               r.disease_id   AS diseaseId,
+               s.disease_name AS diseaseName,
+               r.alert_type   AS alertType,
+               r.metric_type  AS metricType,
+               r.upper_limit  AS upperLimit,
+               r.lower_limit  AS lowerLimit,
+               r.level,
+               r.window_days  AS windowDays,
+               r.status
+        FROM alert_rule r
+        JOIN disease s ON s.id = r.disease_id
+        WHERE r.status = '启用'
+          AND r.metric_type = #{metricType}
+        <if test="diseaseId != null">AND r.disease_id = #{diseaseId}</if>
+        ORDER BY r.id
+        LIMIT 1
+    </select>
+
+    <update id="updateRule">
+        UPDATE alert_rule
+        SET upper_limit = COALESCE(#{upperLimit}, upper_limit),
+            lower_limit = COALESCE(#{lowerLimit}, lower_limit),
+            level = COALESCE(#{level}, level),
+            window_days = COALESCE(#{windowDays}, window_days)
+        WHERE id = #{id}
+    </update>
+</mapper>

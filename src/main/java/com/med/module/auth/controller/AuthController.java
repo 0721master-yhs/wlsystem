@@ -5,6 +5,8 @@ import com.med.module.auth.dto.LoginRequest;
 import com.med.module.auth.vo.LoginVO;
 import com.med.module.auth.vo.UserVO;
 import com.med.module.auth.service.AuthService;
+import com.med.security.AuditContext;
+import com.med.security.AuditOp;
 import com.med.security.UserContext;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -31,7 +33,10 @@ public class AuthController {
 
     @Operation(summary = "登录")
     @PostMapping("/login")
+    @AuditOp(module = "认证", action = "登录", bizType = "系统用户")
     public ApiResponse<LoginVO> login(@Valid @RequestBody LoginRequest req) {
+        // 登录时还没有 token，账号先放上下文，审计拦截器负责落库（成功/失败都记）
+        AuditContext.setUsername(req.getUsername());
         return ApiResponse.ok(authService.login(req));
     }
 
