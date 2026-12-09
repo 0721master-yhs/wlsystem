@@ -101,6 +101,18 @@ class RolePermissionsTest {
     }
 
     @Test
+    @DisplayName("用户与角色维护只属于管理员")
+    void userPermissionsAreAdminOnly() {
+        assertTrue(RolePermissions.has("ADMIN", "user:view"));
+        assertTrue(RolePermissions.has("ADMIN", "user:edit"));
+        // 谁能登录、谁是什么角色，只有管理员能改；医生/护士/公卫都不行
+        assertFalse(RolePermissions.has("DOCTOR", "user:edit"));
+        assertFalse(RolePermissions.has("NURSE", "user:edit"));
+        assertFalse(RolePermissions.has("PH", "user:view"));
+        assertFalse(RolePermissions.has("DOCTOR", "user:view"));
+    }
+
+    @Test
     @DisplayName("审计查询与导出只属于管理员")
     void auditPermissionsAreAdminOnly() {
         assertTrue(RolePermissions.has("ADMIN", "audit:view"));
