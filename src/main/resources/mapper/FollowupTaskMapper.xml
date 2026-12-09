@@ -153,4 +153,57 @@
     <select id="findAttachmentPath" resultType="string">
         SELECT file_path FROM followup_attachment WHERE id = #{id}
     </select>
+    <!-- ============ F4-05 记录复核（补全：接口方法已声明，之前缺 XML 导致 500） ============ -->
+
+    <select id="selectReviewList" resultType="com.med.module.followup.vo.RecordReviewVO">
+        SELECT r.id            AS recordId,
+               r.task_id       AS taskId,
+               fp.patient_id   AS patientId,
+               p.name          AS patientName,
+               p.patient_no    AS patientNo,
+               r.followup_date AS followupDate,
+               r.followup_way  AS followupWay,
+               r.compliance    AS compliance,
+               u.real_name     AS executorName,
+               CAST(ROUND(100 * (
+                   (r.content IS NOT NULL AND r.content &lt;&gt; '')
+                 + (r.metric_summary IS NOT NULL AND r.metric_summary &lt;&gt; '')
+                 + (r.medication_desc IS NOT NULL AND r.medication_desc &lt;&gt; '')
+                 + (r.next_advice IS NOT NULL AND r.next_advice &lt;&gt; '')
+               ) / 4) AS SIGNED) AS completeness,
+               COALESCE(rv.review_status, '待复核') AS reviewStatus,
+               rv.review_note  AS reviewNote,
+               rv.reviewed_at  AS reviewedAt
+        FROM followup_record r
+        JOIN followup_task t ON t.id = r.task_id
+        JOIN followup_plan fp ON fp.id = t.plan_id
+        JOIN patient p ON p.id = fp.patient_id
+        LEFT JOIN sys_user u ON u.id = t.executor_id
+        LEFT JOIN followup_review rv ON rv.id = (
+            SELECT rv2.id FROM followup_review rv2
+            WHERE rv2.record_id = r.id
+            ORDER BY rv2.id DESC LIMIT 1)
+        <where>
+            <if test="teamName != null and teamName != ''">
+                AND EXISTS (SELECT 1 FROM doctor d WHERE d.id = p.doctor_id AND d.team_name = #{teamName})
+            </if>
+        </where>
+        ORDER BY r.followup_date DESC, r.id DESC
+    </select>
+
+    <select id="countRecord" resultType="long">
+        SELECT COUNT(1) FROM followup_record WHERE id = #{recordId}
+    </select>
+
+    <select id="latestReviewStatus" resultType="string">
+        SELECT review_status FROM followup_review
+        WHERE record_id = #{recordId}
+        ORDER BY id DESC LIMIT 1
+    </select>
+
+    <insert id="insertReview">
+        INSERT INTO followup_review (record_id, reviewer_id, review_status, review_note)
+        VALUES (#{recordId}, #{reviewerId}, #{reviewStatus}, #{reviewNote})
+    </insert>
+
 </mapper>
