@@ -171,6 +171,23 @@ CREATE TABLE IF NOT EXISTS medication_reminder_record (
   KEY idx_rem_record_patient (patient_id, remind_date, confirm_status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='用药提醒发送与确认记录表';
 
+-- F5-03 服药依从性记录：设计文档 10 张业务表之外的最小补充，需回写《数据存储设计说明书》
+CREATE TABLE IF NOT EXISTS medication_adherence_record (
+  id            BIGINT       NOT NULL AUTO_INCREMENT,
+  medication_id BIGINT       NOT NULL COMMENT '关联用药记录',
+  patient_id    BIGINT       NOT NULL,
+  record_date   DATE         NOT NULL COMMENT '记录日期（随访日）',
+  missed_count  INT          NOT NULL DEFAULT 0 COMMENT '近 30 天漏服次数',
+  stop_flag     TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '是否自行停药',
+  missed_detail VARCHAR(128) DEFAULT NULL COMMENT '漏服/停药情况描述',
+  level_result  VARCHAR(10)  NOT NULL COMMENT '规则计算结果：规律/间断/不服药',
+  rule_basis    VARCHAR(255) DEFAULT NULL COMMENT '计算依据说明',
+  created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_adh_patient_date (patient_id, record_date),
+  KEY idx_adh_med (medication_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='服药依从性记录表';
+
 CREATE TABLE IF NOT EXISTS alert (
   id              BIGINT      NOT NULL AUTO_INCREMENT,
   patient_id      BIGINT      NOT NULL,
