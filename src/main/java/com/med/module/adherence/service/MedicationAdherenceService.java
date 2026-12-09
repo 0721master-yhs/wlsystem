@@ -6,6 +6,7 @@ import com.med.common.ResultCode;
 import com.med.module.adherence.dto.AdherenceRecordRequest;
 import com.med.module.adherence.entity.MedicationAdherenceRecord;
 import com.med.module.adherence.mapper.MedicationAdherenceMapper;
+import com.med.module.adherence.vo.AdherenceAnalyzeVO;
 import com.med.module.adherence.vo.AdherenceCalcVO;
 import com.med.module.adherence.vo.AdherenceRecordVO;
 import org.springframework.stereotype.Service;
@@ -89,6 +90,83 @@ public class MedicationAdherenceService {
                 (safePage - 1) * safeSize, safeSize);
         long total = adherenceMapper.countPage(patientId, medicationId, keyword, level, startDate, endDate);
         return PageResult.of(total, safePage, safeSize, list);
+    }
+
+    /** 依从性分析（F5-04）：规则引擎归纳原因并给出沟通建议，智能建议仅供参考 */
+    public AdherenceAnalyzeVO analyze(Long patientId) {
+        AdherenceAnalyzeVO vo = adherenceMapper.findPatientBrief(patientId);
+        if (vo == null) {
+            throw new BizException(ResultCode.NOT_FOUND.code(), "患者不存在");
+        }
+        long total30d = adherenceMapper.countReminderTotal30d(patientId);
+        long confirmed30d = adherenceMapper.countReminderConfirmed30d(patientId);
+        vo.setReminderTotal30d(total30d);
+        vo.setReminderConfirmed30d(confirmed30d);
+        vo.setConfirmRate30d(total30d == 0 ? null : (int) Math.round(confirmed30d * 100.0 / total30d));
+
+        AdherenceRecordVO last = adherenceMapper.findLastRecord(patientId);
+        if (last != null) {
+            vo.setCurrentLevel(last.getLevelResult());
+            vo.setLastRecordDate(last.getRecordDate());
+            vo.setLastMissedCount(last.getMissedCount());
+            vo.setLastStopFlag(last.getStopFlag());
+        }
+        var followup = adherenceMapper.findLastFollowup(patientId);
+        if (followup != null) {
+            vo.setLastFollowupDate(followup.getFollowupDate());
+            vo.setLastFollowupCompliance(followup.getCompliance());
+            vo.setLastFollowupMedicationDesc(followup.getMedicationDesc());
+        }
+        Double recent = adherenceMapper.avgSystolic30d(patientId);
+        Double prev = adherenceMapper.avgSystolicPrev30d(patientId);
+        if (recent != null && prev != null) {
+            double delta = recent - prev;
+            if (delta > 5) {
+                vo.setMetricText(String.format("近 30 天血压均值较前 30 天上升 %.0f mmHg", delta));
+            } else if (delta < -5) {
+                vo.setMetricText(String.format("近 30 天血压均值较前 30 天下降 %.0f mmHg", -delta));
+            } else {
+                vo.setMetricText("近 30 天血压平稳");
+            }
+        } else if (recent != null) {
+            vo.setMetricText(String.format("近 30 天血压均值 %.0f mmHg（无前序对比数据）", recent));
+        }
+
+        applyAnalyzeRule(vo, last);
+        return vo;
+    }
+
+    /** 分析规则：原因归类 + 沟通建议（可解释口径，与等级计算规则一致） */
+    private void applyAnalyzeRule(AdherenceAnalyzeVO vo, AdherenceRecordVO last) {
+        Integer rate = vo.getConfirmRate30d();
+        int missed = last == null || last.getMissedCount() == null ? 0 : last.getMissedCount();
+        boolean stop = last != null && Boolean.TRUE.equals(last.getStopFlag());
+        String level = vo.getCurrentLevel();
+
+        if (vo.getConfirmRate30d() == null && last == null) {
+            vo.setReasonCategory("数据不足");
+            vo.setSuggestion("暂无提醒确认与依从性记录，请先设置用药提醒，并在随访中记录服药情况后再分析。");
+            return;
+        }
+        if (stop) {
+            vo.setReasonCategory("自行停药");
+            vo.setSuggestion("随访发现自行停药，请先电话核实停药原因；涉及换药/停药请转家庭医生评估处理。");
+        } else if (rate != null && rate < 50) {
+            vo.setReasonCategory("提醒送达不畅");
+            vo.setSuggestion("近 30 天提醒确认率不足 50%，请电话核实接收渠道是否可用，并考虑更换提醒方式或接收人。");
+        } else if (missed >= 3 || (rate != null && rate < 80) || "间断".equals(level)) {
+            vo.setReasonCategory("提醒时间与作息冲突");
+            vo.setSuggestion("漏服与确认记录提示服药安排可能与作息冲突，建议将提醒时间调整至患者作息时间（如晚间提前），"
+                    + "并由家属协助确认；7 日后复核。");
+        } else {
+            vo.setReasonCategory("服药方案执行良好");
+            vo.setSuggestion("确认率与漏服情况良好，维持现有提醒与随访安排，按计划随访即可。");
+        }
+        if (vo.getMetricText() != null && vo.getMetricText().contains("上升")) {
+            vo.setSuggestion(vo.getSuggestion() + "另外，" + vo.getMetricText()
+                    + "，请结合随访关注血压变化。");
+        }
+        vo.setSuggestion(vo.getSuggestion() + "（智能生成 · 仅供参考，执行前请人工确认；涉及换药/停药请转家庭医生）");
     }
 
     private void applyRule(AdherenceCalcVO vo, int missedCount, boolean stopFlag) {

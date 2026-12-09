@@ -1,8 +1,10 @@
 package com.med.module.adherence.mapper;
 
 import com.med.module.adherence.entity.MedicationAdherenceRecord;
+import com.med.module.adherence.vo.AdherenceAnalyzeVO;
 import com.med.module.adherence.vo.AdherenceCalcVO;
 import com.med.module.adherence.vo.AdherenceRecordVO;
+import com.med.module.adherence.vo.FollowupBriefVO;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Options;
@@ -105,4 +107,42 @@ public interface MedicationAdherenceMapper {
             + "WHERE patient_id = #{patientId} AND remind_date >= DATE_SUB(CURDATE(), INTERVAL 29 DAY) "
             + "AND confirm_status = '已确认'")
     long countReminderConfirmed30d(@Param("patientId") Long patientId);
+
+    /** 患者是否存在（分析入口校验） */
+    @Select("SELECT COUNT(1) FROM patient WHERE id = #{patientId}")
+    long countPatient(@Param("patientId") Long patientId);
+
+    @Select("SELECT id AS patientId, name AS patientName, patient_no AS patientNo "
+            + "FROM patient WHERE id = #{patientId}")
+    AdherenceAnalyzeVO findPatientBrief(@Param("patientId") Long patientId);
+
+    /** 最近一次依从性记录 */
+    @Select("SELECT " + VO_COLUMNS + " FROM medication_adherence_record a "
+            + "JOIN patient p ON p.id = a.patient_id "
+            + "JOIN medication m ON m.id = a.medication_id "
+            + "WHERE a.patient_id = #{patientId} "
+            + "ORDER BY a.record_date DESC, a.id DESC LIMIT 1")
+    AdherenceRecordVO findLastRecord(@Param("patientId") Long patientId);
+
+    /** 最近一次随访记录摘要（随访记录→任务→计划关联患者） */
+    @Select("SELECT r.followup_date AS followupDate, r.compliance, r.medication_desc AS medicationDesc "
+            + "FROM followup_record r "
+            + "JOIN followup_task t ON t.id = r.task_id "
+            + "JOIN followup_plan pl ON pl.id = t.plan_id "
+            + "WHERE pl.patient_id = #{patientId} "
+            + "ORDER BY r.followup_date DESC, r.id DESC LIMIT 1")
+    FollowupBriefVO findLastFollowup(@Param("patientId") Long patientId);
+
+    /** 近 30 天血压均值（无数据时为 null） */
+    @Select("SELECT AVG(metric_value) FROM health_metric "
+            + "WHERE patient_id = #{patientId} AND metric_type = '血压' "
+            + "AND measure_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)")
+    Double avgSystolic30d(@Param("patientId") Long patientId);
+
+    /** 前 30 天血压均值（无数据时为 null） */
+    @Select("SELECT AVG(metric_value) FROM health_metric "
+            + "WHERE patient_id = #{patientId} AND metric_type = '血压' "
+            + "AND measure_date >= DATE_SUB(CURDATE(), INTERVAL 60 DAY) "
+            + "AND measure_date < DATE_SUB(CURDATE(), INTERVAL 30 DAY)")
+    Double avgSystolicPrev30d(@Param("patientId") Long patientId);
 }
