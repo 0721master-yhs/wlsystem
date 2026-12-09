@@ -329,3 +329,49 @@ CREATE TABLE IF NOT EXISTS sys_audit_log (
   KEY idx_audit_user (user_id, created_at),
   KEY idx_audit_module (module, action)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='操作审计日志（F1-06）';
+
+-- ---------------------------------------------------------------
+-- 健康教育（F7）建表：原先分散在 sql/f7_01_material.sql、sql/f7_03_push.sql、
+-- sql/f7_04_feedback.sql，2026-12-09 合并进公共建库脚本。
+-- 原因：新同学按《开发环境搭建手册》执行 docker compose up -d 时，
+-- 只会跑 init 目录，F7 的两张表不存在，健康教育页面一访问就报 500。
+-- 原来那三个文件保留不动（已建过库的环境仍可用它们增量补表），
+-- 但新库只需要本文件。
+-- 说明：
+--   1) 业务侧使用 edu_material（含创建人、状态流转），公共脚本中的
+--      education 表保留不动，避免影响其他模块；
+--   2) 外键关系在应用层校验，此处只建索引，不建物理外键；
+--   3) 状态流转：草稿 → 待审核 → 已发布，仅允许单向推进；
+--   4) edu_push_record 已包含 F7-04 追加的三列（首次阅读时间、累计阅读时长、
+--      收藏标记），因此不需要再单独跑 f7_04_feedback.sql。
+-- ---------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS edu_material (
+  id             BIGINT       NOT NULL AUTO_INCREMENT COMMENT '资料ID',
+  title          VARCHAR(64)  NOT NULL COMMENT '标题',
+  disease_id     BIGINT       NOT NULL COMMENT '适用病种（disease.id）',
+  material_type  VARCHAR(20)  NOT NULL COMMENT '类型：图文/音频/问答',
+  read_level     VARCHAR(10)  NOT NULL COMMENT '阅读难度：基础/进阶',
+  publish_status VARCHAR(10)  NOT NULL DEFAULT '草稿' COMMENT '状态：草稿/待审核/已发布',
+  content        TEXT         DEFAULT NULL COMMENT '内容',
+  creator_id     BIGINT       NOT NULL COMMENT '创建人（sys_user.id）',
+  created_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  PRIMARY KEY (id),
+  KEY idx_material_disease (disease_id, publish_status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='健康教育资料库表（F7-01）';
+
+CREATE TABLE IF NOT EXISTS edu_push_record (
+  id                BIGINT      NOT NULL AUTO_INCREMENT COMMENT '记录ID',
+  push_id           BIGINT      NOT NULL COMMENT '推送批次号（同一次推送的所有记录共享）',
+  material_id       BIGINT      NOT NULL COMMENT '资料ID（edu_material.id）',
+  patient_id        BIGINT      NOT NULL COMMENT '患者ID（patient.id）',
+  pushed_at         DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '推送时间',
+  status            VARCHAR(10) NOT NULL DEFAULT 'UNREAD' COMMENT '阅读状态：UNREAD未读/READ已读',
+  first_read_at     DATETIME    DEFAULT NULL COMMENT '首次阅读时间（空=未读，仅首次回执写入）',
+  read_duration_sec INT         NOT NULL DEFAULT 0 COMMENT '累计阅读时长（秒）',
+  favorited         TINYINT     NOT NULL DEFAULT 0 COMMENT '是否收藏：0否/1是',
+  receiver          VARCHAR(32) DEFAULT NULL COMMENT '代收人（家属代收时回填）',
+  PRIMARY KEY (id),
+  KEY idx_push_material (material_id, push_id),
+  KEY idx_push_patient (patient_id, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='宣教推送记录表（F7-03 + F7-04）';
