@@ -25,17 +25,24 @@ class RolePermissionsTest {
     }
 
     @Test
-    @DisplayName("DOCTOR 拥有建档、分层、预警处置、宣教审核、导入导出")
+    @DisplayName("DOCTOR 拥有建档、分层、家属与授权、计划生成、失访管理、预警处置、宣教审核、导入导出")
     void doctorPermissions() {
         List<String> perms = RolePermissions.of("DOCTOR");
         assertTrue(perms.contains("patient:edit"));
         assertTrue(perms.contains("patient:layer"));
+        assertTrue(perms.contains("patient:family:edit"));
+        assertTrue(perms.contains("patient:grant"));
         assertTrue(perms.contains("plan:edit"));
+        assertTrue(perms.contains("plan:generate"));
+        assertTrue(perms.contains("followup:lost:manage"));
         assertTrue(perms.contains("alert:handle"));
         assertTrue(perms.contains("edu:audit"));
         assertTrue(perms.contains("patient:import"));
         assertTrue(perms.contains("patient:export"));
-        assertEquals(19, perms.size());
+        // 医生不改随访规范、不改病种目录（那是公卫的活）
+        assertFalse(perms.contains("followup:spec:edit"));
+        assertFalse(perms.contains("disease:edit"));
+        assertEquals(23, perms.size());
     }
 
     @Test
@@ -50,16 +57,25 @@ class RolePermissionsTest {
     }
 
     @Test
-    @DisplayName("PH 公卫不参与执行任务与临床处置，但能批量导入与导出")
+    @DisplayName("PH 公卫能建档、维护规范与病种、生成计划、批量导入导出，但不做临床处置")
     void phPermissions() {
         assertTrue(RolePermissions.has("PH", "patient:view"));
-        assertTrue(RolePermissions.has("PH", "edu:push"));
+        assertTrue(RolePermissions.has("PH", "patient:edit"));
         assertTrue(RolePermissions.has("PH", "patient:import"));
         assertTrue(RolePermissions.has("PH", "patient:export"));
+        assertTrue(RolePermissions.has("PH", "patient:family:edit"));
+        assertTrue(RolePermissions.has("PH", "followup:spec:edit"));
+        assertTrue(RolePermissions.has("PH", "plan:generate"));
+        assertTrue(RolePermissions.has("PH", "followup:lost:manage"));
+        assertTrue(RolePermissions.has("PH", "disease:edit"));
+        assertTrue(RolePermissions.has("PH", "alert:rule:edit"));
+        assertTrue(RolePermissions.has("PH", "edu:push"));
         assertFalse(RolePermissions.has("PH", "task:exec"));
         assertFalse(RolePermissions.has("PH", "alert:handle"));
         assertFalse(RolePermissions.has("PH", "patient:layer"));
-        assertEquals(10, RolePermissions.of("PH").size());
+        assertFalse(RolePermissions.has("PH", "edu:audit"));
+        assertFalse(RolePermissions.has("PH", "dict:edit"));
+        assertEquals(18, RolePermissions.of("PH").size());
     }
 
     @Test

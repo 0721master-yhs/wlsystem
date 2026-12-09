@@ -6,6 +6,7 @@ import com.med.module.patient.service.AccessService;
 import com.med.module.patient.vo.AccessCheckVO;
 import com.med.module.patient.vo.AccessGrantVO;
 import com.med.module.patient.vo.AccessLogVO;
+import com.med.security.RequirePerm;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -41,6 +42,7 @@ public class AccessController {
 
     @Operation(summary = "申请跨团队调阅授权",
             description = "本人登记用途与有效时长（1-72 小时，默认 24）；同团队无需申请")
+    @RequirePerm("patient:grant")
     @PostMapping("/{id}/access-grants")
     public ApiResponse<AccessGrantVO> grant(@PathVariable Long id,
                                             @Valid @RequestBody CreateAccessGrantRequest req) {

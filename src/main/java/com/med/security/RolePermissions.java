@@ -26,11 +26,12 @@ public final class RolePermissions {
     public static final String ROLE_NURSE = "NURSE";
     public static final String ROLE_PH = "PH";
 
-    /** 家庭医生：建档、分层、计划、任务、指标、用药、预警处置、宣教审核、看板、导入导出。 */
+    /** 家庭医生：建档、分层、家属、跨团队授权、计划、任务、指标、用药、预警处置、宣教审核、看板、导入导出。 */
     private static final List<String> DOCTOR = List.of(
             "patient:view", "patient:edit", "patient:layer",
             "patient:import", "patient:export",
-            "plan:view", "plan:edit",
+            "patient:family:edit", "patient:grant",
+            "plan:view", "plan:edit", "plan:generate", "followup:lost:manage",
             "task:view", "task:exec",
             "metric:view", "metric:edit",
             "medication:view", "medication:edit",
@@ -48,13 +49,16 @@ public final class RolePermissions {
             "edu:view", "edu:push",
             "board:view");
 
-    /** 公卫人员：建档与批量导入、规范维护、指标录入、宣教推送，不参与临床处置。 */
+    /** 公卫人员：建档与批量导入、家属、规范与预警规则维护、计划生成、失访管理、病种目录、指标录入、宣教。 */
     private static final List<String> PH = List.of(
-            "patient:view", "patient:import", "patient:export",
+            "patient:view", "patient:edit", "patient:import", "patient:export",
+            "patient:family:edit",
+            "plan:generate", "followup:spec:edit", "followup:lost:manage",
+            "disease:edit", "alert:rule:edit",
             "task:view",
             "metric:view", "metric:edit",
             "alert:view",
-            "edu:view", "edu:push",
+            "edu:view", "edu:push", "edu:material:edit",
             "board:view");
 
     private static final Map<String, List<String>> BY_ROLE = Map.of(
