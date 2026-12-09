@@ -34,3 +34,13 @@ INSERT INTO followup_spec (disease_id, risk_level, freq_days, way, items) VALUES
   (4, '高危',   60,  '门诊随访', '血压、血脂、心功能'),
   (5, '极高危', 30,  '上门随访', '肌力、吞咽、压疮风险')
 ON DUPLICATE KEY UPDATE freq_days = VALUES(freq_days), way = VALUES(way), items = VALUES(items);
+
+-- F6-01 默认预警规则（按病种 + 指标）
+INSERT INTO alert_rule (disease_id, alert_type, metric_type, upper_limit, lower_limit, level, window_days, status) VALUES
+  (1, '指标异常', '血压',     140, 90,  '较重', 3, '启用'),
+  (1, '指标异常', '心率',     100, 60,  '一般', 1, '启用'),
+  (2, '指标异常', '空腹血糖', 7.0, 3.9, '较重', 3, '启用'),
+  (2, '指标异常', '餐后血糖', 10.0, 3.9, '一般', 1, '启用'),
+  (4, '指标异常', '血压',     140, 90,  '较重', 3, '启用')
+ON DUPLICATE KEY UPDATE upper_limit = VALUES(upper_limit), lower_limit = VALUES(lower_limit),
+                        level = VALUES(level), window_days = VALUES(window_days);

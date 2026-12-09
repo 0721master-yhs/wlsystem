@@ -67,16 +67,20 @@ CREATE TABLE IF NOT EXISTS health_metric (
   id             BIGINT       NOT NULL AUTO_INCREMENT,
   patient_id     BIGINT       NOT NULL,
   disease_id     BIGINT       NOT NULL,
-  metric_type    VARCHAR(20)  NOT NULL COMMENT '血压/血糖/体重/血脂',
-  metric_value   DECIMAL(6,2) NOT NULL COMMENT '测量数值',
+  metric_type    VARCHAR(20)  NOT NULL COMMENT '血压/空腹血糖/餐后血糖/糖化血红蛋白/体重/体重指数/心率',
+  metric_value   DECIMAL(6,2) NOT NULL COMMENT '测量数值（血压为收缩压）',
+  metric_value2  DECIMAL(6,2) DEFAULT NULL COMMENT '舒张压（仅血压使用）',
   unit           VARCHAR(10)  NOT NULL COMMENT 'mmHg / mmol/L / kg',
   measure_date   DATE         NOT NULL,
   measure_way    VARCHAR(20)  NOT NULL COMMENT '随访测量/门诊测量/自报',
   abnormal_flag  TINYINT(1)   NOT NULL DEFAULT 0,
+  recorder_id    BIGINT       DEFAULT NULL COMMENT '录入人（sys_user.id）',
+  alert_id       BIGINT       DEFAULT NULL COMMENT '关联预警（alert.id）',
   created_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   KEY idx_metric_patient_date (patient_id, measure_date),
-  KEY idx_metric_type (metric_type)
+  KEY idx_metric_type (metric_type),
+  KEY idx_metric_abnormal (patient_id, metric_type, abnormal_flag, measure_date)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='指标记录表';
 
 CREATE TABLE IF NOT EXISTS followup_plan (
@@ -148,11 +152,48 @@ CREATE TABLE IF NOT EXISTS alert (
   handler_id      BIGINT      DEFAULT NULL,
   handle_status   VARCHAR(10) NOT NULL DEFAULT '待处置',
   handle_note     TEXT        DEFAULT NULL,
+  deadline        DATETIME    DEFAULT NULL COMMENT '处置时限',
+  closed_at       DATETIME    DEFAULT NULL COMMENT '闭环时间',
+  metric_id       BIGINT      DEFAULT NULL COMMENT '关联指标（health_metric.id）',
+  response_hours  DECIMAL(6,2) DEFAULT NULL COMMENT '响应时长（小时）',
+  escalate_flag   TINYINT     NOT NULL DEFAULT 0 COMMENT '是否已超时升级',
   created_at      DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   KEY idx_alert_status (patient_id, handle_status),
-  KEY idx_alert_level (level, trigger_date)
+  KEY idx_alert_level (level, trigger_date),
+  KEY idx_alert_deadline (handle_status, deadline)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='预警记录表';
+
+CREATE TABLE IF NOT EXISTS alert_rule (
+  id          BIGINT       NOT NULL AUTO_INCREMENT COMMENT '规则ID',
+  disease_id  BIGINT       NOT NULL COMMENT '病种ID（disease.id）',
+  alert_type  VARCHAR(20)  NOT NULL DEFAULT '指标异常' COMMENT '预警类型',
+  metric_type VARCHAR(20)  NOT NULL COMMENT '指标类型：血压/空腹血糖/餐后血糖/心率等',
+  upper_limit DECIMAL(6,2) DEFAULT NULL COMMENT '上限',
+  lower_limit DECIMAL(6,2) DEFAULT NULL COMMENT '下限',
+  level       VARCHAR(10)  NOT NULL DEFAULT '较重' COMMENT '预警等级：一般/较重/紧急',
+  window_days INT          NOT NULL DEFAULT 1 COMMENT '连续超出天数/次数',
+  status      VARCHAR(10)  NOT NULL DEFAULT '启用',
+  created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_alert_rule (disease_id, metric_type)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='预警规则表（F6-01）';
+
+CREATE TABLE IF NOT EXISTS ai_record (
+  id              BIGINT       NOT NULL AUTO_INCREMENT COMMENT '留痕ID',
+  capability      VARCHAR(32)  NOT NULL COMMENT '能力标识：trendExplain 等',
+  patient_id      BIGINT       DEFAULT NULL COMMENT '患者ID',
+  input_digest    VARCHAR(500) DEFAULT NULL COMMENT '输入摘要（已脱敏）',
+  output          TEXT         DEFAULT NULL COMMENT '输出内容',
+  basis           TEXT         DEFAULT NULL COMMENT '依据清单',
+  duration_ms     BIGINT       DEFAULT NULL COMMENT '耗时（毫秒）',
+  status          VARCHAR(10)  NOT NULL COMMENT 'SUCCESS / DEGRADED / FAILED',
+  degraded_reason VARCHAR(200) DEFAULT NULL COMMENT '降级原因',
+  confirmed_by    BIGINT       DEFAULT NULL COMMENT '确认人（sys_user.id）',
+  created_at      DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_ai_patient (patient_id, capability, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='智能能力留痕（F2）';
 
 CREATE TABLE IF NOT EXISTS education (
   id              BIGINT      NOT NULL AUTO_INCREMENT,
