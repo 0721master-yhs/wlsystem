@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.med.module.edu.mapper.EduAiDraftMapper">
+
+    <insert id="insertDraft" parameterType="com.med.module.edu.entity.EduAiDraft"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO edu_ai_draft (patient_id, difficulty, content, status, creator_id)
+        VALUES (#{patientId}, #{difficulty}, #{content}, #{status}, #{creatorId})
+    </insert>
+
+    <select id="selectById" resultType="com.med.module.edu.entity.EduAiDraft">
+        SELECT id,
+               patient_id  AS patientId,
+               difficulty,
+               content,
+               status,
+               material_id AS materialId,
+               record_id   AS recordId,
+               creator_id  AS creatorId,
+               created_at  AS createdAt
+        FROM edu_ai_draft
+        WHERE id = #{id}
+    </select>
+
+    <!-- 带前置状态条件，重复审核返回 0 行 -->
+    <update id="markApproved">
+        UPDATE edu_ai_draft
+        SET status = 'APPROVED',
+            material_id = #{materialId},
+            record_id = #{recordId}
+        WHERE id = #{id} AND status = 'DRAFT'
+    </update>
+
+    <!-- 复用 F7-03 定稿表 edu_push_record；未读，receiver 留待家属代收回填 -->
+    <insert id="insertPushRecord" useGeneratedKeys="true" keyProperty="rec.id">
+        INSERT INTO edu_push_record (push_id, material_id, patient_id, status)
+        VALUES (#{pushId}, #{materialId}, #{rec.patientId}, 'UNREAD')
+    </insert>
+
+</mapper>
