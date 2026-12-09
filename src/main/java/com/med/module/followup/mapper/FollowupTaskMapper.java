@@ -2,6 +2,7 @@ package com.med.module.followup.mapper;
 
 import com.med.module.followup.vo.AttachmentVO;
 import com.med.module.followup.vo.LastRecordVO;
+import com.med.module.followup.vo.RecordReviewVO;
 import com.med.module.followup.vo.TaskVO;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -81,4 +82,21 @@ public interface FollowupTaskMapper {
 
     /** 按 id 取附件存储路径（仅下载用，不外泄到列表接口） */
     String findAttachmentPath(@Param("id") Long id);
+
+    // ---------- F4-05 记录复核 ----------
+
+    /** 近 30 天随访记录 + 完整率 + 最新复核状态（复核列表，团队口径过滤） */
+    List<RecordReviewVO> selectReviewList(@Param("teamName") String teamName);
+
+    /** 记录是否存在 */
+    long countRecord(@Param("recordId") Long recordId);
+
+    /** 最新复核状态（是否存在任一复核） */
+    String latestReviewStatus(@Param("recordId") Long recordId);
+
+    /** 写复核记录（留痕，重复复核为新增一条） */
+    int insertReview(@Param("recordId") Long recordId,
+                     @Param("reviewerId") Long reviewerId,
+                     @Param("reviewStatus") String reviewStatus,
+                     @Param("reviewNote") String reviewNote);
 }

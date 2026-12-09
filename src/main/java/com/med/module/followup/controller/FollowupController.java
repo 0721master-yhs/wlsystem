@@ -2,6 +2,7 @@ package com.med.module.followup.controller;
 
 import com.med.common.ApiResponse;
 import com.med.common.PageResult;
+import com.med.module.followup.dto.RecordReviewRequest;
 import com.med.module.followup.dto.TaskCompleteRequest;
 
 import com.med.module.followup.dto.AdjustPlanRequest;
@@ -15,6 +16,7 @@ import com.med.module.followup.vo.LostDetectResultVO;
 import com.med.module.followup.vo.LostFollowupVO;
 import com.med.module.followup.vo.PlanChangeVO;
 import com.med.module.followup.vo.PlanVO;
+import com.med.module.followup.vo.RecordReviewVO;
 import com.med.module.followup.vo.SpecVO;
 import com.med.module.followup.vo.ScriptVO;
 import com.med.module.followup.vo.SummaryDraftVO;
@@ -135,6 +137,19 @@ public class FollowupController {
     public ApiResponse<TaskVO> complete(@PathVariable Long id,
                                         @Valid @RequestBody TaskCompleteRequest req) {
         return ApiResponse.ok(executeService.complete(id, req));
+    }
+
+    @Operation(summary = "随访记录复核列表（F4-05：近 30 天记录 + 完整率 + 最新复核状态）")
+    @GetMapping("/records/review-list")
+    public ApiResponse<List<RecordReviewVO>> reviewList() {
+        return ApiResponse.ok(taskService.reviewList());
+    }
+
+    @Operation(summary = "复核随访记录（F4-05：通过/退回修改，退回须填意见，TC-F4-06）")
+    @PostMapping("/records/{recordId}/review")
+    public ApiResponse<RecordReviewVO> review(@PathVariable Long recordId,
+                                              @Valid @RequestBody RecordReviewRequest req) {
+        return ApiResponse.ok(taskService.review(recordId, req));
     }
 
     @Operation(summary = "话术提纲生成（F4-04：含上次结论回顾与本次核实项，可编辑）")

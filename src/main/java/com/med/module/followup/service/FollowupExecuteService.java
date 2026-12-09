@@ -197,7 +197,7 @@ public class FollowupExecuteService {
         String way = StringUtils.hasText(req.getFollowupWay()) ? req.getFollowupWay() : "随访";
         String compliance = StringUtils.hasText(req.getCompliance()) ? req.getCompliance() : "未评估";
         StringBuilder sb = new StringBuilder();
-        sb.append(LocalDate.now()).append(" ").append(way).append("随访：患者").append(task.getPatientName())
+        sb.append(LocalDate.now()).append(" ").append(way).append("：患者").append(task.getPatientName())
           .append("（").append(task.getRiskLevel()).append("），本次服药依从性为「").append(compliance).append("」。\n");
         if (StringUtils.hasText(req.getContent())) {
             sb.append("随访要点：").append(req.getContent().trim()).append("\n");
