@@ -35,6 +35,16 @@ INSERT INTO followup_spec (disease_id, risk_level, freq_days, way, items) VALUES
   (5, '极高危', 30,  '上门随访', '肌力、吞咽、压疮风险')
 ON DUPLICATE KEY UPDATE freq_days = VALUES(freq_days), way = VALUES(way), items = VALUES(items);
 
+-- F6-01 默认预警规则（按病种 + 指标）
+INSERT INTO alert_rule (disease_id, alert_type, metric_type, upper_limit, lower_limit, level, window_days, status) VALUES
+  (1, '指标异常', '血压',     140, 90,  '较重', 3, '启用'),
+  (1, '指标异常', '心率',     100, 60,  '一般', 1, '启用'),
+  (2, '指标异常', '空腹血糖', 7.0, 3.9, '较重', 3, '启用'),
+  (2, '指标异常', '餐后血糖', 10.0, 3.9, '一般', 1, '启用'),
+  (4, '指标异常', '血压',     140, 90,  '较重', 3, '启用')
+ON DUPLICATE KEY UPDATE upper_limit = VALUES(upper_limit), lower_limit = VALUES(lower_limit),
+                        level = VALUES(level), window_days = VALUES(window_days);
+
 -- F1-06 数据字典初始数据（7 类，与 patient/alert/followup 等表的取值口径一致）
 INSERT INTO sys_dict_type (dict_type, type_name, sort_no, remark) VALUES
   ('risk_level',     '风险分层',    10, '与 patient.risk_level 一致，F1-03 分层结果'),
