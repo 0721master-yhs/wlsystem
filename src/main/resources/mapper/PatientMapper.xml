@@ -258,4 +258,45 @@
         VALUES (#{patientId}, #{userId}, #{userName}, #{roleCode}, #{teamName}, #{accessType}, #{purpose})
     </insert>
 
+    <!-- F1-06 导入导出 -->
+
+    <select id="selectDoctorsByNos" resultType="com.med.module.patient.vo.DoctorBriefVO">
+        SELECT id, doctor_no AS doctorNo, name, team_name AS teamName, status
+        FROM doctor
+        WHERE doctor_no IN
+        <foreach collection="nos" item="no" open="(" separator="," close=")">#{no}</foreach>
+    </select>
+
+    <select id="selectDiseasesByCodes" resultType="com.med.module.system.vo.DiseaseOption">
+        SELECT id, disease_code AS diseaseCode, disease_name AS diseaseName
+        FROM disease
+        WHERE disease_code IN
+        <foreach collection="codes" item="c" open="(" separator="," close=")">#{c}</foreach>
+    </select>
+
+    <select id="selectForExport" resultType="com.med.module.patient.vo.PatientVO">
+        SELECT <include refid="baseColumns"/>,
+               <include refid="diseaseNamesColumn"/>
+        FROM patient p
+        LEFT JOIN doctor d ON d.id = p.doctor_id
+        <include refid="whereClause"/>
+        ORDER BY p.created_at DESC, p.id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectTeamRiskSummary" resultType="com.med.module.patient.vo.TeamRiskSummaryVO">
+        SELECT COALESCE(d.team_name, '未分配团队') AS teamName,
+               p.risk_level AS riskLevel,
+               COUNT(*) AS total
+        FROM patient p
+        LEFT JOIN doctor d ON d.id = p.doctor_id
+        <where>
+            <if test="teamName != null and teamName != ''">
+                AND d.team_name = #{teamName}
+            </if>
+        </where>
+        GROUP BY COALESCE(d.team_name, '未分配团队'), p.risk_level
+        ORDER BY teamName, FIELD(p.risk_level, '极高危', '高危', '中危', '低危')
+    </select>
+
 </mapper>

@@ -1,0 +1,109 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.med.module.edu.mapper.EduFeedbackMapper">
+
+    <!-- 未读名单查询条件：status='UNREAD' 为固定口径，配合 (patient_id, status) 索引 -->
+    <sql id="unreadWhere">
+        <where>
+            r.status = 'UNREAD'
+            <if test="q.patientId != null">
+                AND r.patient_id = #{q.patientId}
+            </if>
+            <if test="q.pushedBefore != null">
+                AND r.pushed_at &lt; #{q.pushedBefore}
+            </if>
+        </where>
+    </sql>
+
+    <!-- 反馈列表查询条件：可按批次 / 患者过滤 -->
+    <sql id="feedbackWhere">
+        <where>
+            <if test="q.pushId != null">
+                AND r.push_id = #{q.pushId}
+            </if>
+            <if test="q.patientId != null">
+                AND r.patient_id = #{q.patientId}
+            </if>
+            <if test="q.pushedBefore != null">
+                AND r.pushed_at &lt; #{q.pushedBefore}
+            </if>
+        </where>
+    </sql>
+
+    <select id="selectById" resultType="com.med.module.edu.entity.EduPushFeedback">
+        SELECT r.id,
+               r.push_id          AS pushId,
+               r.material_id      AS materialId,
+               r.patient_id       AS patientId,
+               r.pushed_at        AS pushedAt,
+               r.status,
+               r.receiver,
+               r.first_read_at    AS firstReadAt,
+               r.read_duration_sec AS readDurationSec,
+               r.favorited
+        FROM edu_push_record r
+        WHERE r.id = #{id}
+    </select>
+
+    <update id="updateReadFeedback">
+        UPDATE edu_push_record
+        <set>
+            status = 'READ',
+            <!-- 首次回执写入，重复回执 COALESCE 保留最早值 -->
+            first_read_at = COALESCE(first_read_at, NOW()),
+            read_duration_sec = read_duration_sec + #{durationSec},
+            <if test="receiver != null and receiver != ''">
+                receiver = COALESCE(receiver, #{receiver}),
+            </if>
+        </set>
+        WHERE id = #{id}
+    </update>
+
+    <update id="updateFavorited">
+        UPDATE edu_push_record
+        SET favorited = #{favorited}
+        WHERE id = #{id}
+    </update>
+
+    <select id="selectUnread" resultType="com.med.module.edu.vo.UnreadItemVO">
+        SELECT r.id           AS recordId,
+               r.push_id      AS pushId,
+               r.patient_id   AS patientId,
+               p.name         AS patientName,
+               r.material_id  AS materialId,
+               m.title        AS materialTitle,
+               r.pushed_at    AS pushedAt,
+               r.status       AS readStatus
+        FROM edu_push_record r
+        LEFT JOIN patient p ON p.id = r.patient_id
+        LEFT JOIN edu_material m ON m.id = r.material_id
+        <include refid="unreadWhere"/>
+        ORDER BY r.pushed_at DESC, r.id DESC
+        LIMIT 200
+    </select>
+
+    <select id="selectFeedback" resultType="com.med.module.edu.vo.FeedbackItemVO">
+        SELECT r.id                AS recordId,
+               r.push_id           AS pushId,
+               r.patient_id        AS patientId,
+               p.name              AS patientName,
+               r.status            AS readStatus,
+               r.first_read_at     AS firstReadAt,
+               r.read_duration_sec AS readDurationSec,
+               r.favorited         AS favorited
+        FROM edu_push_record r
+        LEFT JOIN patient p ON p.id = r.patient_id
+        <include refid="feedbackWhere"/>
+        ORDER BY r.pushed_at DESC, r.id DESC
+        LIMIT 200
+    </select>
+
+    <select id="countFavoriteStats" resultType="java.util.HashMap">
+        SELECT COUNT(1)                                            AS total,
+               COALESCE(SUM(CASE WHEN r.favorited = 1 THEN 1 ELSE 0 END), 0) AS favorited
+        FROM edu_push_record r
+        <include refid="feedbackWhere"/>
+    </select>
+
+</mapper>

@@ -10,6 +10,10 @@ import com.med.module.patient.entity.Patient;
 import com.med.module.patient.mapper.PatientMapper;
 import com.med.module.patient.vo.PatientDiseaseVO;
 import com.med.module.patient.vo.PatientVO;
+import com.med.security.DataScope;
+import com.med.security.DataScopes;
+import com.med.security.LoginUser;
+import com.med.security.UserContext;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -38,10 +42,17 @@ public class PatientService {
 
     /**
      * 分页查询档案列表。总数与列表使用同一套筛选条件，保证分页数字准确。
+     *
+     * <p>数据范围（F1-06）在这里统一落地，避免各 Controller 各写一套：
+     * 管理员/公卫可见全部，医生与护士强制限定本团队，未知角色或无团队时返回空结果（不退化为全量）。
      */
     public PageResult<PatientVO> page(PatientQuery query) {
         int page = query.pageSafe();
         int size = query.sizeSafe();
+
+        if (!applyScope(query)) {
+            return PageResult.of(0, page, size, List.of());
+        }
 
         long total = patientMapper.countPage(query);
         List<PatientVO> list = total == 0
@@ -55,6 +66,25 @@ public class PatientService {
             }
         });
         return PageResult.of(total, page, size, list);
+    }
+
+    /**
+     * 把当前登录人的数据范围落到查询条件上（列表与导出共用一套口径）。
+     *
+     * @return false 表示当前人一条都看不到——没有团队的医生/护士、或角色没映射，
+     *         此时调用方必须返回空结果，绝不能因为"没有过滤条件"而放开成全量
+     */
+    public boolean applyScope(PatientQuery query) {
+        LoginUser user = UserContext.require();
+        DataScope scope = DataScopes.of(user);
+        if (scope == DataScope.ALL) {
+            return true;
+        }
+        if (scope == DataScope.TEAM && DataScopes.teamScopeAvailable(user)) {
+            query.setTeamName(user.team());
+            return true;
+        }
+        return false;
     }
 
     /**
@@ -126,14 +156,14 @@ public class PatientService {
 
     /** 查询患者已登记病种（F1-02） */
     public List<PatientDiseaseVO> diseases(Long patientId) {
-        requirePatient(patientId);
+        accessService.requireAccess(patientId);
         return patientMapper.selectDiseasesByPatient(patientId);
     }
 
     /** 登记一个病种，重复登记给出明确提示 */
     @Transactional
     public List<PatientDiseaseVO> addDisease(Long patientId, AddPatientDiseaseRequest req) {
-        requirePatient(patientId);
+        accessService.requireAccess(patientId);
         if (patientMapper.countDiseases(List.of(req.getDiseaseId())) == 0) {
             throw new BizException(ResultCode.PARAM_ERROR.code(), "病种不存在或已停用");
         }
@@ -149,20 +179,15 @@ public class PatientService {
     /** 取消病种登记 */
     @Transactional
     public List<PatientDiseaseVO> removeDisease(Long patientId, Long diseaseId) {
-        requirePatient(patientId);
+        accessService.requireAccess(patientId);
         if (patientMapper.deletePatientDisease(patientId, diseaseId) == 0) {
             throw new BizException(ResultCode.NOT_FOUND.code(), "该患者未登记此病种");
         }
         return patientMapper.selectDiseasesByPatient(patientId);
     }
 
-    private void requirePatient(Long patientId) {
-        if (patientMapper.selectById(patientId) == null) {
-            throw new BizException(ResultCode.NOT_FOUND.code(), "档案不存在或已删除");
-        }
-    }
-
-    /** 档案号规则：PT-年份-4 位序号，如 PT-2026-0001 */    private String nextPatientNo() {
+    /** 档案号规则：PT-年份-4 位序号，如 PT-2026-0001 */
+    private String nextPatientNo() {
         String prefix = "PT-" + LocalDate.now().getYear() + "-";
         String max = patientMapper.selectMaxNo(prefix);
         int seq = 1;

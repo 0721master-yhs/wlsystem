@@ -17,6 +17,9 @@ public class GenerateResultVO {
     /** 更新数量 */
     private int updated;
 
+    /** 因人工调整过而保留、不覆盖的数量 */
+    private int adjusted;
+
     /** 跳过数量（缺规范 / 非在管 等） */
     private int skipped;
 

@@ -3,17 +3,24 @@ package com.med.module.followup.controller;
 import com.med.common.ApiResponse;
 import com.med.common.PageResult;
 import com.med.module.followup.dto.TaskCompleteRequest;
+
+import com.med.module.followup.dto.AdjustPlanRequest;
 import com.med.module.followup.dto.UpdateSpecRequest;
 import com.med.module.followup.service.FollowupExecuteService;
 import com.med.module.followup.service.FollowupService;
 import com.med.module.followup.service.FollowupTaskService;
 import com.med.module.followup.vo.AttachmentVO;
 import com.med.module.followup.vo.GenerateResultVO;
+import com.med.module.followup.vo.LostDetectResultVO;
+import com.med.module.followup.vo.LostFollowupVO;
+import com.med.module.followup.vo.PlanChangeVO;
 import com.med.module.followup.vo.PlanVO;
 import com.med.module.followup.vo.SpecVO;
 import com.med.module.followup.vo.TaskExecuteVO;
 import com.med.module.followup.vo.TaskSummaryVO;
 import com.med.module.followup.vo.TaskVO;
+import com.med.security.AuditOp;
+import com.med.security.RequirePerm;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -64,6 +71,8 @@ public class FollowupController {
     }
 
     @Operation(summary = "修改随访规范（F3-01）", description = "调整间隔天数、随访方式、必查项目或启用状态")
+    @RequirePerm("followup:spec:edit")
+    @AuditOp(module = "随访", action = "修改随访规范")
     @PutMapping("/specs/{id}")
     public ApiResponse<SpecVO> updateSpec(@PathVariable Long id,
                                           @Valid @RequestBody UpdateSpecRequest req) {
@@ -72,6 +81,7 @@ public class FollowupController {
 
     @Operation(summary = "按规范生成年度随访计划（F3-02）",
             description = "按患者分层 + 病种规范计算下次随访日期；同患者+病种+年度幂等更新")
+    @RequirePerm("plan:generate")
     @PostMapping("/plans/generate")
     public ApiResponse<GenerateResultVO> generate(@RequestParam(required = false) Integer year,
                                                   @RequestParam(required = false) Long patientId) {
@@ -148,5 +158,40 @@ public class FollowupController {
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename*=UTF-8''" + encoded)
                 .contentType(MediaType.APPLICATION_OCTET_STREAM)
                 .body(resource);
+    }
+
+    @Operation(summary = "调整随访计划（F3-04）", description = "修改下次随访日期/频次/方式，必须填写原因并留痕")
+    @PutMapping("/plans/{id}/adjust")
+    public ApiResponse<PlanChangeVO> adjust(@PathVariable Long id,
+                                            @Valid @RequestBody AdjustPlanRequest req) {
+        return ApiResponse.ok(followupService.adjustPlan(id, req));
+    }
+
+    @Operation(summary = "计划调整记录（F3-04）")
+    @GetMapping("/plans/{id}/changes")
+    public ApiResponse<List<PlanChangeVO>> changes(@PathVariable Long id) {
+        return ApiResponse.ok(followupService.planChanges(id));
+    }
+
+    @Operation(summary = "失访识别（F3-05）",
+            description = "扫描超期未随访的计划并标记失访；days 默认 14，可传 patientId 只处理单个患者")
+    @RequirePerm("followup:lost:manage")
+    @PostMapping("/lost/detect")
+    public ApiResponse<LostDetectResultVO> detectLost(@RequestParam(required = false) Integer days,
+                                                      @RequestParam(required = false) Long patientId) {
+        return ApiResponse.ok(followupService.detectLost(days, patientId));
+    }
+
+    @Operation(summary = "失访名单（F3-05）")
+    @GetMapping("/lost")
+    public ApiResponse<List<LostFollowupVO>> lostList() {
+        return ApiResponse.ok(followupService.lostList());
+    }
+
+    @Operation(summary = "恢复随访（F3-05）", description = "患者回到在管，相关计划恢复执行中，并记录恢复日志")
+    @RequirePerm("followup:lost:manage")
+    @PostMapping("/lost/{patientId}/recover")
+    public ApiResponse<LostFollowupVO> recover(@PathVariable Long patientId) {
+        return ApiResponse.ok(followupService.recoverLost(patientId));
     }
 }

@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.med.module.system.mapper.SysAuditLogMapper">
+
+    <sql id="logWhere">
+        <where>
+            <if test="q.username != null and q.username != ''">
+                AND l.username LIKE CONCAT('%', #{q.username}, '%')
+            </if>
+            <if test="q.realName != null and q.realName != ''">
+                AND l.real_name LIKE CONCAT('%', #{q.realName}, '%')
+            </if>
+            <if test="q.module != null and q.module != ''">
+                AND l.module = #{q.module}
+            </if>
+            <if test="q.action != null and q.action != ''">
+                AND l.action = #{q.action}
+            </if>
+            <if test="q.success != null">
+                AND l.success = #{q.success}
+            </if>
+            <if test="from != null">
+                AND l.created_at &gt;= #{from}
+            </if>
+            <if test="toExclusive != null">
+                AND l.created_at &lt; #{toExclusive}
+            </if>
+        </where>
+    </sql>
+
+    <insert id="insert" parameterType="com.med.module.system.entity.SysAuditLog"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO sys_audit_log (user_id, username, real_name, role_code, team_name,
+                                   module, action, biz_type, biz_id, method, uri,
+                                   query_string, ip, status, success, error_msg, cost_ms)
+        VALUES (#{userId}, #{username}, #{realName}, #{roleCode}, #{teamName},
+                #{module}, #{action}, #{bizType}, #{bizId}, #{method}, #{uri},
+                #{queryString}, #{ip}, #{status}, #{success}, #{errorMsg}, #{costMs})
+    </insert>
+
+    <select id="countLogs" resultType="long">
+        SELECT COUNT(*) FROM sys_audit_log l
+        <include refid="logWhere"/>
+    </select>
+
+    <select id="selectLogs" resultType="com.med.module.system.vo.AuditLogVO">
+        SELECT l.id, l.user_id AS userId, l.username, l.real_name AS realName,
+               l.role_code AS roleCode, l.team_name AS teamName,
+               l.module, l.action, l.biz_type AS bizType, l.biz_id AS bizId,
+               l.method, l.uri, l.query_string AS queryString, l.ip,
+               l.status, l.success, l.error_msg AS errorMsg, l.cost_ms AS costMs,
+               l.created_at AS createdAt
+        FROM sys_audit_log l
+        <include refid="logWhere"/>
+        ORDER BY l.id DESC
+        LIMIT #{offset}, #{size}
+    </select>
+
+    <sql id="accessWhere">
+        <where>
+            <if test="q.patientId != null">
+                AND l.patient_id = #{q.patientId}
+            </if>
+            <if test="q.userName != null and q.userName != ''">
+                AND l.user_name LIKE CONCAT('%', #{q.userName}, '%')
+            </if>
+            <if test="q.accessType != null and q.accessType != ''">
+                AND l.access_type = #{q.accessType}
+            </if>
+            <if test="from != null">
+                AND l.created_at &gt;= #{from}
+            </if>
+            <if test="toExclusive != null">
+                AND l.created_at &lt; #{toExclusive}
+            </if>
+        </where>
+    </sql>
+
+    <select id="countAccessLogs" resultType="long">
+        SELECT COUNT(*) FROM patient_access_log l
+        <include refid="accessWhere"/>
+    </select>
+
+    <select id="selectAccessLogs" resultType="com.med.module.system.vo.AuditAccessLogVO">
+        SELECT l.id, l.patient_id AS patientId, p.name AS patientName,
+               l.user_id AS userId, l.user_name AS userName,
+               l.role_code AS roleCode, l.team_name AS teamName,
+               l.access_type AS accessType, l.purpose, l.created_at AS createdAt
+        FROM patient_access_log l
+        LEFT JOIN patient p ON p.id = l.patient_id
+        <include refid="accessWhere"/>
+        ORDER BY l.id DESC
+        LIMIT #{offset}, #{size}
+    </select>
+
+</mapper>
