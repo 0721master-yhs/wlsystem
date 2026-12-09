@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.med.module.metric.mapper.MetricMapper">
+
+    <sql id="scopeTeam">
+        <if test="teamName != null and teamName != ''">
+            AND d.team_name = #{teamName}
+        </if>
+    </sql>
+
+    <insert id="insert" parameterType="com.med.module.metric.entity.HealthMetric"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO health_metric (patient_id, disease_id, metric_type, metric_value, metric_value2,
+                                   unit, measure_date, measure_way, abnormal_flag, recorder_id)
+        VALUES (#{patientId}, #{diseaseId}, #{metricType}, #{metricValue}, #{metricValue2},
+                #{unit}, #{measureDate}, #{measureWay}, #{abnormalFlag}, #{recorderId})
+    </insert>
+
+    <select id="selectById" resultType="com.med.module.metric.entity.HealthMetric">
+        SELECT id, patient_id, disease_id, metric_type, metric_value, metric_value2,
+               unit, measure_date, measure_way, abnormal_flag, recorder_id, alert_id, created_at
+        FROM health_metric WHERE id = #{id}
+    </select>
+
+    <update id="updateAbnormal">
+        UPDATE health_metric
+        SET abnormal_flag = #{abnormalFlag},
+            alert_id = COALESCE(#{alertId}, alert_id)
+        WHERE id = #{id}
+    </update>
+
+    <select id="selectPage" resultType="com.med.module.metric.vo.MetricItemVO">
+        SELECT m.id,
+               m.patient_id     AS patientId,
+               m.metric_type    AS metricType,
+               m.metric_value   AS value,
+               m.metric_value2  AS value2,
+               m.unit,
+               m.measure_date   AS measureDate,
+               m.measure_way    AS measureWay,
+               m.abnormal_flag  AS abnormalFlag,
+               u.real_name      AS recorderName
+        FROM health_metric m
+        JOIN patient p ON p.id = m.patient_id
+        LEFT JOIN doctor d ON d.id = p.doctor_id
+        LEFT JOIN sys_user u ON u.id = m.recorder_id
+        WHERE 1 = 1
+        <if test="patientId != null">AND m.patient_id = #{patientId}</if>
+        <if test="metricType != null and metricType != ''">AND m.metric_type = #{metricType}</if>
+        <if test="from != null">AND m.measure_date &gt;= #{from}</if>
+        <if test="to != null">AND m.measure_date &lt;= #{to}</if>
+        <include refid="scopeTeam"/>
+        ORDER BY m.measure_date DESC, m.id DESC
+        LIMIT #{limit} OFFSET #{offset}
+    </select>
+
+    <select id="countPage" resultType="long">
+        SELECT COUNT(1)
+        FROM health_metric m
+        JOIN patient p ON p.id = m.patient_id
+        LEFT JOIN doctor d ON d.id = p.doctor_id
+        WHERE 1 = 1
+        <if test="patientId != null">AND m.patient_id = #{patientId}</if>
+        <if test="metricType != null and metricType != ''">AND m.metric_type = #{metricType}</if>
+        <if test="from != null">AND m.measure_date &gt;= #{from}</if>
+        <if test="to != null">AND m.measure_date &lt;= #{to}</if>
+        <include refid="scopeTeam"/>
+    </select>
+
+    <select id="selectTrend" resultType="com.med.module.metric.entity.HealthMetric">
+        SELECT id, patient_id, disease_id, metric_type, metric_value, metric_value2,
+               unit, measure_date, measure_way, abnormal_flag, recorder_id, alert_id, created_at
+        FROM health_metric
+        WHERE patient_id = #{patientId}
+          AND metric_type = #{metricType}
+        <if test="from != null">AND measure_date &gt;= #{from}</if>
+        ORDER BY measure_date, id
+    </select>
+
+    <select id="selectControlByPatient" resultType="java.util.HashMap">
+        SELECT p.id           AS patientId,
+               p.name         AS patientName,
+               p.risk_level   AS riskLevel,
+               COUNT(m.id)    AS total,
+               SUM(CASE WHEN m.metric_value &lt;= #{upper}
+                         AND (m.metric_value2 IS NULL OR m.metric_value2 &lt;= #{upper2})
+                        THEN 1 ELSE 0 END) AS controlled
+        FROM health_metric m
+        JOIN patient p ON p.id = m.patient_id
+        LEFT JOIN doctor d ON d.id = p.doctor_id
+        WHERE m.metric_type = #{metricType}
+          AND m.measure_date BETWEEN #{from} AND #{to}
+          AND p.status = '在管'
+        <if test="diseaseId != null">AND m.disease_id = #{diseaseId}</if>
+        <include refid="scopeTeam"/>
+        GROUP BY p.id, p.name, p.risk_level
+        ORDER BY (SUM(CASE WHEN m.metric_value &lt;= #{upper}
+                            AND (m.metric_value2 IS NULL OR m.metric_value2 &lt;= #{upper2})
+                           THEN 1 ELSE 0 END) / COUNT(m.id)) ASC
+    </select>
+
+    <select id="selectFirstDiseaseId" resultType="java.lang.Long">
+        SELECT disease_id FROM patient_disease
+        WHERE patient_id = #{patientId}
+        ORDER BY id LIMIT 1
+    </select>
+
+    <select id="selectDisease" resultType="java.util.HashMap">
+        SELECT id, disease_name AS diseaseName, disease_code AS diseaseCode
+        FROM disease WHERE id = #{diseaseId}
+    </select>
+
+    <select id="selectMedicationOverlays" resultType="com.med.module.metric.vo.TrendOverlayVO">
+        SELECT start_date AS date,
+               CONCAT(drug_name, ' ', dosage, ' ', freq) AS label
+        FROM medication
+        WHERE patient_id = #{patientId}
+          AND start_date &gt;= #{from}
+        ORDER BY start_date
+        LIMIT 20
+    </select>
+
+    <select id="selectFollowupOverlays" resultType="com.med.module.metric.vo.TrendOverlayVO">
+        SELECT r.followup_date AS date,
+               CONCAT(r.followup_way, '：', LEFT(COALESCE(r.content, ''), 30)) AS label
+        FROM followup_record r
+        JOIN followup_task t ON t.id = r.task_id
+        JOIN followup_plan pl ON pl.id = t.plan_id
+        WHERE pl.patient_id = #{patientId}
+          AND r.followup_date &gt;= #{from}
+        ORDER BY r.followup_date
+        LIMIT 20
+    </select>
+</mapper>
