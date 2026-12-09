@@ -6,6 +6,8 @@ import com.med.common.ResultCode;
 import com.med.module.followup.dto.UpdateSpecRequest;
 import com.med.module.followup.mapper.FollowupMapper;
 import com.med.module.followup.vo.GenerateResultVO;
+import com.med.module.followup.vo.LostDetectResultVO;
+import com.med.module.followup.vo.LostFollowupVO;
 import com.med.module.followup.vo.PlanVO;
 import com.med.module.followup.vo.SpecVO;
 import com.med.security.LoginUser;
@@ -142,6 +144,67 @@ public class FollowupService {
         result.setMessage(String.format("扫描 %d 组患者-病种，新建 %d 条、更新 %d 条、跳过 %d 条",
                 result.getScanned(), result.getCreated(), result.getUpdated(), result.getSkipped()));
         return result;
+    }
+
+    // ---------------- F3-05 失访识别 ----------------
+
+    /**
+     * 扫描超期未随访的计划并标记失访。
+     *
+     * <p>规则：计划下次随访日期距今超过 N 天（默认 14）、计划仍执行中、患者在管，
+     * 则把计划与患者置为「失访」，并写一条标记日志。</p>
+     */
+    @Transactional
+    public LostDetectResultVO detectLost(Integer days, Long patientId) {
+        int threshold = days == null || days < 1 ? 14 : Math.min(days, 365);
+        LoginUser user = UserContext.require();
+        String team = LEVEL_ADMIN.equalsIgnoreCase(user.role()) ? null : user.team();
+
+        List<LostFollowupVO> overdue = followupMapper.selectOverduePlans(threshold, team, patientId);
+        LostDetectResultVO result = new LostDetectResultVO();
+        result.setDays(threshold);
+        result.setScope(team == null ? "全部团队" : team);
+        result.setScanned(overdue.size());
+
+        java.util.Set<Long> markedPatients = new java.util.HashSet<>();
+        String operator = user.name();
+        for (LostFollowupVO row : overdue) {
+            followupMapper.markPlanLost(row.getPlanId());
+            if (markedPatients.add(row.getPatientId())) {
+                followupMapper.markPatientLost(row.getPatientId());
+                result.setMarked(result.getMarked() + 1);
+            }
+            followupMapper.insertLostLog(row.getPatientId(), row.getPlanId(), row.getDiseaseId(),
+                    row.getPlanDate(), row.getOverdueDays(), "标记失访", operator);
+        }
+        result.setItems(overdue);
+        result.setMessage(String.format("扫描 %d 条超期计划（超期 > %d 天），标记 %d 位患者失访",
+                result.getScanned(), threshold, result.getMarked()));
+        return result;
+    }
+
+    /** 失访名单 */
+    public List<LostFollowupVO> lostList() {
+        LoginUser user = UserContext.require();
+        String team = LEVEL_ADMIN.equalsIgnoreCase(user.role()) ? null : user.team();
+        return followupMapper.selectLostList(team);
+    }
+
+    /** 恢复随访：患者回到在管，相关计划恢复执行中 */
+    @Transactional
+    public LostFollowupVO recoverLost(Long patientId) {
+        List<LostFollowupVO> lost = lostList();
+        LostFollowupVO target = lost.stream()
+                .filter(v -> v.getPatientId().equals(patientId))
+                .findFirst()
+                .orElseThrow(() -> new BizException(ResultCode.NOT_FOUND.code(), "该患者不在失访名单中"));
+
+        followupMapper.recoverPatient(patientId);
+        followupMapper.recoverPlans(patientId);
+        LoginUser user = UserContext.require();
+        followupMapper.insertLostLog(patientId, target.getPlanId(), target.getDiseaseId(),
+                target.getPlanDate(), target.getOverdueDays(), "恢复", user.name());
+        return target;
     }
 
     private String trimToNull(String s) {

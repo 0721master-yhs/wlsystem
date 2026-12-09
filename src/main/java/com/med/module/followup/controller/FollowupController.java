@@ -5,6 +5,8 @@ import com.med.common.PageResult;
 import com.med.module.followup.dto.UpdateSpecRequest;
 import com.med.module.followup.service.FollowupService;
 import com.med.module.followup.vo.GenerateResultVO;
+import com.med.module.followup.vo.LostDetectResultVO;
+import com.med.module.followup.vo.LostFollowupVO;
 import com.med.module.followup.vo.PlanVO;
 import com.med.module.followup.vo.SpecVO;
 import io.swagger.v3.oas.annotations.Operation;
@@ -65,5 +67,25 @@ public class FollowupController {
                                                  @RequestParam(required = false) Integer page,
                                                  @RequestParam(required = false) Integer size) {
         return ApiResponse.ok(followupService.plans(keyword, planYear, status, page, size));
+    }
+
+    @Operation(summary = "失访识别（F3-05）",
+            description = "扫描超期未随访的计划并标记失访；days 默认 14，可传 patientId 只处理单个患者")
+    @PostMapping("/lost/detect")
+    public ApiResponse<LostDetectResultVO> detectLost(@RequestParam(required = false) Integer days,
+                                                      @RequestParam(required = false) Long patientId) {
+        return ApiResponse.ok(followupService.detectLost(days, patientId));
+    }
+
+    @Operation(summary = "失访名单（F3-05）")
+    @GetMapping("/lost")
+    public ApiResponse<List<LostFollowupVO>> lostList() {
+        return ApiResponse.ok(followupService.lostList());
+    }
+
+    @Operation(summary = "恢复随访（F3-05）", description = "患者回到在管，相关计划恢复执行中，并记录恢复日志")
+    @PostMapping("/lost/{patientId}/recover")
+    public ApiResponse<LostFollowupVO> recover(@PathVariable Long patientId) {
+        return ApiResponse.ok(followupService.recoverLost(patientId));
     }
 }

@@ -1,5 +1,6 @@
 package com.med.module.followup.mapper;
 
+import com.med.module.followup.vo.LostFollowupVO;
 import com.med.module.followup.vo.PlanVO;
 import com.med.module.followup.vo.SpecVO;
 import org.apache.ibatis.annotations.Mapper;
@@ -66,6 +67,32 @@ public interface FollowupMapper {
     int countPlan(@Param("patientId") Long patientId,
                   @Param("diseaseId") Long diseaseId,
                   @Param("planYear") String planYear);
+
+    // ---------- F3-05 失访识别 ----------
+
+    /** 超期未随访的计划（超期天数 > days，状态执行中，患者仍在管） */
+    List<LostFollowupVO> selectOverduePlans(@Param("days") int days,
+                                            @Param("teamName") String teamName,
+                                            @Param("patientId") Long patientId);
+
+    /** 失访名单（患者状态=失访） */
+    List<LostFollowupVO> selectLostList(@Param("teamName") String teamName);
+
+    int markPlanLost(@Param("planId") Long planId);
+
+    int markPatientLost(@Param("patientId") Long patientId);
+
+    int recoverPlans(@Param("patientId") Long patientId);
+
+    int recoverPatient(@Param("patientId") Long patientId);
+
+    int insertLostLog(@Param("patientId") Long patientId,
+                      @Param("planId") Long planId,
+                      @Param("diseaseId") Long diseaseId,
+                      @Param("planDate") java.time.LocalDate planDate,
+                      @Param("overdueDays") Integer overdueDays,
+                      @Param("action") String action,
+                      @Param("operator") String operator);
 
     /**
      * 生成计划的输入行：患者 + 病种 + 分层 + 团队。
