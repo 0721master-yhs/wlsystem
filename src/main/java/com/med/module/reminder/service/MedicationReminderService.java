@@ -10,6 +10,7 @@ import com.med.module.reminder.entity.MedicationReminder;
 import com.med.module.reminder.entity.MedicationReminderRecord;
 import com.med.module.reminder.mapper.MedicationReminderMapper;
 import com.med.module.reminder.vo.MedicationReminderVO;
+import com.med.module.reminder.vo.FollowupVO;
 import com.med.module.reminder.vo.ReminderRecordVO;
 import com.med.module.reminder.vo.ReminderSummaryVO;
 import org.springframework.stereotype.Service;
@@ -163,6 +164,11 @@ public class MedicationReminderService {
         long confirmed30d = reminderMapper.countLast30dConfirmed();
         vo.setConfirmRate30d(total30d == 0 ? 0 : (int) Math.round(confirmed30d * 100.0 / total30d));
         return vo;
+    }
+
+    /** 漏服跟进名单（F5-05）：最近 3 次提醒全部未确认的在管患者，生成护士待办 */
+    public List<FollowupVO> followupList() {
+        return reminderMapper.selectFollowupList();
     }
 
     private void validateRemindType(String remindType) {
