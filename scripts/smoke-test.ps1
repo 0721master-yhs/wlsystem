@@ -414,6 +414,27 @@ Check "same-team can analyze" ($analyzeSame.Body.code -eq 0) "code=$($analyzeSam
 $summaryCross = Get-Json "$BaseUrl/api/medication-reminders/records/summary" $crossAuth
 Check "cross-team summary is scoped" ($summaryCross.Body.data.todayTotal -eq 0) "todayTotal=$($summaryCross.Body.data.todayTotal)"
 
+Write-Host "`n=== 15. followup task & review (F4) ==="
+$tl = Get-Json "$BaseUrl/api/followup/tasks?page=1&size=10" $auth
+Check "task list reachable" ($tl.Body.code -eq 0) "code=$($tl.Body.code)"
+
+$ts = Get-Json "$BaseUrl/api/followup/tasks/summary" $auth
+Check "task summary reachable" ($ts.Body.code -eq 0) "code=$($ts.Body.code)"
+Check "task summary has pending" ($null -ne $ts.Body.data.pending) "pending=$($ts.Body.data.pending)"
+
+# 复核列表曾因 mapper 缺 XML 语句返回 500，这里做回归保护
+$rv = Get-Json "$BaseUrl/api/followup/records/review-list?page=1&size=10" $auth
+Check "review list reachable (no 500)" ($rv.Body.code -eq 0) "code=$($rv.Body.code)"
+
+$completeMissing = Post-Json "$BaseUrl/api/followup/tasks/999999/complete" (@{ followupWay = "电话随访"; content = "冒烟"; compliance = "规律" } | ConvertTo-Json -Compress) $auth
+Check "complete missing task rejected" ($completeMissing.Body.code -eq 40400) "code=$($completeMissing.Body.code)"
+
+$reviewMissing = Post-Json "$BaseUrl/api/followup/records/999999/review" (@{ reviewStatus = "通过" } | ConvertTo-Json -Compress) $auth
+Check "review missing record rejected" ($reviewMissing.Body.code -eq 40400) "code=$($reviewMissing.Body.code)"
+
+$reviewBad = Post-Json "$BaseUrl/api/followup/records/1/review" (@{ reviewStatus = "退回修改" } | ConvertTo-Json -Compress) $auth
+Check "review reject needs note" ($reviewBad.Body.code -eq 40000) "code=$($reviewBad.Body.code)"
+
 Write-Host ""
 Write-Host ("RESULT: " + $script:passCount + " passed, " + $script:failCount + " failed") -ForegroundColor Yellow
 if ($script:failCount -gt 0) { exit 1 } else { exit 0 }
