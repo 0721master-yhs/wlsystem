@@ -378,6 +378,42 @@ $afterGen = Get-Json "$BaseUrl/api/followup/plans?size=50&planYear=2026" $auth
 $kept = $afterGen.Body.data.list | Where-Object { $_.id -eq $plan.id }
 Check "adjusted freq preserved after generate" ($kept.freqText -like "*$adjFreq*") "freqText=$($kept.freqText) expect=$adjFreq"
 
+Write-Host "`n=== 14. medication scope (F5 越权修复) ==="
+$mp = Post-Json "$BaseUrl/api/patients" (@{ name = "用药冒烟$suffix"; gender = "男"; birthday = "1955-05-05"; address = "自动化地址"; doctorId = 1 } | ConvertTo-Json -Compress) $auth
+Check "create patient for medication test" ($mp.Body.code -eq 0) ($mp.Body.message)
+$mpid = $mp.Body.data.id
+$todayStr = (Get-Date).ToString("yyyy-MM-dd")
+
+$medCross = Post-Json "$BaseUrl/api/medications" (@{ patientId = $mpid; drugName = "冒烟药$suffix"; dosage = "1 片"; freq = "每日 1 次"; startDate = $todayStr } | ConvertTo-Json -Compress) $crossAuth
+Check "cross-team cannot create medication" ($medCross.Status -eq 403) "status=$($medCross.Status)"
+
+$medSelf = Post-Json "$BaseUrl/api/medications" (@{ patientId = $mpid; drugName = "冒烟药$suffix"; dosage = "1 片"; freq = "每日 1 次"; startDate = $todayStr } | ConvertTo-Json -Compress) $sameAuth
+Check "same-team can create medication" ($medSelf.Body.code -eq 0) "code=$($medSelf.Body.code)"
+$medId = $medSelf.Body.data.id
+
+$listCross = Get-Json "$BaseUrl/api/medications?page=1&size=50" $crossAuth
+Check "cross-team medication list empty" ($listCross.Body.data.total -eq 0) "total=$($listCross.Body.data.total)"
+$listSame = Get-Json "$BaseUrl/api/medications?page=1&size=50" $sameAuth
+Check "same-team medication list not empty" ($listSame.Body.data.total -ge 1) "total=$($listSame.Body.data.total)"
+
+$optCross = Get-Json "$BaseUrl/api/medications/patient-options" $crossAuth
+Check "cross-team patient options empty" ($optCross.Body.data.Count -eq 0) "count=$($optCross.Body.data.Count)"
+
+$remCross = Post-Json "$BaseUrl/api/medication-reminders" (@{ medicationId = $medId; remindTime = "08:15:00"; remindType = "仅短信"; receiver = "患者本人" } | ConvertTo-Json -Compress) $crossAuth
+Check "cross-team cannot create reminder" ($remCross.Status -eq 403) "status=$($remCross.Status)"
+
+$adhCross = Post-Json "$BaseUrl/api/medication-adherences" (@{ medicationId = $medId; recordDate = $todayStr; missedCount = 1; stopFlag = $false } | ConvertTo-Json -Compress) $crossAuth
+Check "cross-team cannot write adherence" ($adhCross.Status -eq 403) "status=$($adhCross.Status)"
+
+$analyzeCross = Get-Json "$BaseUrl/api/medication-adherences/analyze?patientId=$mpid" $crossAuth
+Check "cross-team cannot analyze" ($analyzeCross.Status -eq 403) "status=$($analyzeCross.Status)"
+
+$analyzeSame = Get-Json "$BaseUrl/api/medication-adherences/analyze?patientId=$mpid" $sameAuth
+Check "same-team can analyze" ($analyzeSame.Body.code -eq 0) "code=$($analyzeSame.Body.code)"
+
+$summaryCross = Get-Json "$BaseUrl/api/medication-reminders/records/summary" $crossAuth
+Check "cross-team summary is scoped" ($summaryCross.Body.data.todayTotal -eq 0) "todayTotal=$($summaryCross.Body.data.todayTotal)"
+
 Write-Host ""
 Write-Host ("RESULT: " + $script:passCount + " passed, " + $script:failCount + " failed") -ForegroundColor Yellow
 if ($script:failCount -gt 0) { exit 1 } else { exit 0 }
