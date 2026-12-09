@@ -9,6 +9,7 @@ import com.med.module.system.entity.SysUser;
 import com.med.module.system.mapper.SysUserMapper;
 import com.med.security.JwtUtil;
 import com.med.security.LoginUser;
+import com.med.security.RolePermissions;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.stereotype.Service;
 
@@ -46,10 +47,12 @@ public class AuthService {
         String token = jwtUtil.generate(loginUser);
         return new LoginVO(token, "Bearer", jwtUtil.expireSeconds(),
                 new UserVO(user.getId(), user.getUsername(), user.getRealName(),
-                        user.getRoleCode(), user.getTeamName()));
+                        user.getRoleCode(), user.getTeamName(),
+                        RolePermissions.of(user.getRoleCode())));
     }
 
     public UserVO toVO(LoginUser user) {
-        return new UserVO(user.id(), user.username(), user.name(), user.role(), user.team());
+        return new UserVO(user.id(), user.username(), user.name(), user.role(), user.team(),
+                RolePermissions.of(user.role()));
     }
 }

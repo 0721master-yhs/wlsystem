@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.med.module.system.mapper.SysDictMapper">
+
+    <!-- 类型 + 条目数：管理页左侧标签要显示「风险分层 4/4」 -->
+    <select id="selectTypes" resultType="com.med.module.system.vo.DictTypeVO">
+        SELECT t.dict_type                                        AS dictType,
+               t.type_name                                        AS typeName,
+               t.sort_no                                          AS sortNo,
+               t.remark                                           AS remark,
+               COUNT(d.id)                                        AS itemCount,
+               COUNT(CASE WHEN d.status = 1 THEN 1 END)           AS enabledCount
+        FROM sys_dict_type t
+        LEFT JOIN sys_dict d ON d.dict_type = t.dict_type
+        GROUP BY t.dict_type, t.type_name, t.sort_no, t.remark
+        ORDER BY t.sort_no, t.dict_type
+    </select>
+
+    <select id="selectItems" resultType="com.med.module.system.vo.DictItemVO">
+        SELECT id,
+               dict_type  AS dictType,
+               dict_code  AS dictCode,
+               dict_label AS dictLabel,
+               sort_no    AS sortNo,
+               status,
+               remark
+        FROM sys_dict
+        <where>
+            <if test="type != null and type != ''">
+                AND dict_type = #{type}
+            </if>
+            <if test="keyword != null and keyword != ''">
+                AND (dict_code LIKE CONCAT('%', #{keyword}, '%')
+                     OR dict_label LIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+            <if test="status != null">
+                AND status = #{status}
+            </if>
+        </where>
+        ORDER BY dict_type, sort_no, id
+    </select>
+
+    <select id="selectEnabledItems" resultType="com.med.module.system.vo.DictItemVO">
+        SELECT id,
+               dict_type  AS dictType,
+               dict_code  AS dictCode,
+               dict_label AS dictLabel,
+               sort_no    AS sortNo,
+               status,
+               remark
+        FROM sys_dict
+        WHERE status = 1
+        ORDER BY dict_type, sort_no, id
+    </select>
+
+    <select id="selectById" resultType="com.med.module.system.vo.DictItemVO">
+        SELECT id,
+               dict_type  AS dictType,
+               dict_code  AS dictCode,
+               dict_label AS dictLabel,
+               sort_no    AS sortNo,
+               status,
+               remark
+        FROM sys_dict
+        WHERE id = #{id}
+    </select>
+
+    <select id="countType" resultType="int">
+        SELECT COUNT(1) FROM sys_dict_type WHERE dict_type = #{type}
+    </select>
+
+    <select id="countCode" resultType="int">
+        SELECT COUNT(1)
+        FROM sys_dict
+        WHERE dict_type = #{type}
+          AND dict_code = #{code}
+        <if test="excludeId != null">
+            AND id &lt;&gt; #{excludeId}
+        </if>
+    </select>
+
+    <insert id="insert" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO sys_dict (dict_type, dict_code, dict_label, sort_no, status, remark)
+        VALUES (#{dictType}, #{dictCode}, #{dictLabel}, #{sortNo}, #{status}, #{remark})
+    </insert>
+
+    <update id="update">
+        UPDATE sys_dict
+        SET dict_label = #{dictLabel},
+            sort_no    = #{sortNo},
+            status     = #{status},
+            remark     = #{remark}
+        WHERE id = #{id}
+    </update>
+
+    <update id="updateStatus">
+        UPDATE sys_dict SET status = #{status} WHERE id = #{id}
+    </update>
+
+</mapper>

@@ -2,18 +2,37 @@ package com.med.module.followup.controller;
 
 import com.med.common.ApiResponse;
 import com.med.common.PageResult;
+import com.med.module.followup.dto.RecordReviewRequest;
+import com.med.module.followup.dto.TaskCompleteRequest;
+
 import com.med.module.followup.dto.AdjustPlanRequest;
 import com.med.module.followup.dto.UpdateSpecRequest;
+import com.med.module.followup.service.FollowupExecuteService;
 import com.med.module.followup.service.FollowupService;
+import com.med.module.followup.service.FollowupTaskService;
+import com.med.module.followup.vo.AttachmentVO;
 import com.med.module.followup.vo.GenerateResultVO;
 import com.med.module.followup.vo.LostDetectResultVO;
 import com.med.module.followup.vo.LostFollowupVO;
 import com.med.module.followup.vo.PlanChangeVO;
 import com.med.module.followup.vo.PlanVO;
+import com.med.module.followup.vo.RecordReviewVO;
 import com.med.module.followup.vo.SpecVO;
+import com.med.module.followup.vo.ScriptVO;
+import com.med.module.followup.vo.SummaryDraftVO;
+import com.med.module.followup.vo.TaskExecuteVO;
+import com.med.module.followup.vo.TaskSummaryVO;
+import com.med.module.followup.vo.TaskVO;
+import com.med.security.AuditOp;
+import com.med.security.RequirePerm;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import org.springframework.core.io.Resource;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -22,11 +41,15 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.util.List;
 
 /**
- * 随访规范（F3-01）与随访计划（F3-02）。
+ * 随访规范（F3-01）、随访计划（F3-02）、任务清单（F4-01）与随访执行（F4-02/F4-03）。
  */
 @Tag(name = "随访计划")
 @RestController
@@ -34,9 +57,14 @@ import java.util.List;
 public class FollowupController {
 
     private final FollowupService followupService;
+    private final FollowupTaskService taskService;
+    private final FollowupExecuteService executeService;
 
-    public FollowupController(FollowupService followupService) {
+    public FollowupController(FollowupService followupService, FollowupTaskService taskService,
+                              FollowupExecuteService executeService) {
         this.followupService = followupService;
+        this.taskService = taskService;
+        this.executeService = executeService;
     }
 
     @Operation(summary = "随访规范列表（F3-01）", description = "可按病种、分层过滤；返回带频次文案")
@@ -47,6 +75,8 @@ public class FollowupController {
     }
 
     @Operation(summary = "修改随访规范（F3-01）", description = "调整间隔天数、随访方式、必查项目或启用状态")
+    @RequirePerm("followup:spec:edit")
+    @AuditOp(module = "随访", action = "修改随访规范")
     @PutMapping("/specs/{id}")
     public ApiResponse<SpecVO> updateSpec(@PathVariable Long id,
                                           @Valid @RequestBody UpdateSpecRequest req) {
@@ -55,6 +85,7 @@ public class FollowupController {
 
     @Operation(summary = "按规范生成年度随访计划（F3-02）",
             description = "按患者分层 + 病种规范计算下次随访日期；同患者+病种+年度幂等更新")
+    @RequirePerm("plan:generate")
     @PostMapping("/plans/generate")
     public ApiResponse<GenerateResultVO> generate(@RequestParam(required = false) Integer year,
                                                   @RequestParam(required = false) Long patientId) {
@@ -69,6 +100,95 @@ public class FollowupController {
                                                  @RequestParam(required = false) Integer page,
                                                  @RequestParam(required = false) Integer size) {
         return ApiResponse.ok(followupService.plans(keyword, planYear, status, page, size));
+    }
+
+    @Operation(summary = "随访任务清单（F4-01：按到期时间升序、风险等级降序，逾期带天数）",
+            description = "管理员看全部，其他角色按所属团队过滤；支持日期/状态/仅逾期/分层/方式/执行人/关键字筛选")
+    @GetMapping("/tasks")
+    public ApiResponse<PageResult<TaskVO>> tasks(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
+            @RequestParam(required = false) String status,
+            @RequestParam(required = false) Boolean overdue,
+            @RequestParam(required = false) String riskLevel,
+            @RequestParam(required = false) String way,
+            @RequestParam(required = false) Long executorId,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Integer page,
+            @RequestParam(required = false) Integer size) {
+        return ApiResponse.ok(taskService.tasks(
+                date, status, overdue, riskLevel, way, executorId, keyword, page, size));
+    }
+
+    @Operation(summary = "任务统计（F4-01：待执行/今日到期/逾期/本月已完成）")
+    @GetMapping("/tasks/summary")
+    public ApiResponse<TaskSummaryVO> taskSummary() {
+        return ApiResponse.ok(taskService.summary());
+    }
+
+    @Operation(summary = "随访执行详情（F4-02：上次随访结论 + 本次需核实项 + 附件）")
+    @GetMapping("/tasks/{id}/detail")
+    public ApiResponse<TaskExecuteVO> taskDetail(@PathVariable Long id) {
+        return ApiResponse.ok(executeService.detail(id));
+    }
+
+    @Operation(summary = "提交随访记录并完成任务（F4-02 电话随访 / F4-03 门诊与上门）",
+            description = "必填：随访方式/内容/依从性（TC-F4-03）；任务已完成时拒绝重复提交（TC-F4-08）")
+    @PostMapping("/tasks/{id}/complete")
+    public ApiResponse<TaskVO> complete(@PathVariable Long id,
+                                        @Valid @RequestBody TaskCompleteRequest req) {
+        return ApiResponse.ok(executeService.complete(id, req));
+    }
+
+    @Operation(summary = "随访记录复核列表（F4-05：近 30 天记录 + 完整率 + 最新复核状态）")
+    @GetMapping("/records/review-list")
+    public ApiResponse<List<RecordReviewVO>> reviewList() {
+        return ApiResponse.ok(taskService.reviewList());
+    }
+
+    @Operation(summary = "复核随访记录（F4-05：通过/退回修改，退回须填意见，TC-F4-06）")
+    @PostMapping("/records/{recordId}/review")
+    public ApiResponse<RecordReviewVO> review(@PathVariable Long recordId,
+                                              @Valid @RequestBody RecordReviewRequest req) {
+        return ApiResponse.ok(taskService.review(recordId, req));
+    }
+
+    @Operation(summary = "话术提纲生成（F4-04：含上次结论回顾与本次核实项，可编辑）")
+    @GetMapping("/tasks/{id}/script")
+    public ApiResponse<ScriptVO> script(@PathVariable Long id) {
+        return ApiResponse.ok(executeService.script(id));
+    }
+
+    @Operation(summary = "摘要草稿生成（F4-04：智能生成仅供参考，不采纳不入档不计考核，TC-F4-05）",
+            description = "基于执行表单已填内容生成结构化摘要草稿，仅返回文本；采纳后由前端标注来源随记录入库")
+    @PostMapping("/tasks/{id}/summary-draft")
+    public ApiResponse<SummaryDraftVO> summaryDraft(@PathVariable Long id,
+                                                    @RequestBody TaskCompleteRequest req) {
+        return ApiResponse.ok(executeService.draftSummary(id, req));
+    }
+
+    @Operation(summary = "上传随访附件（F4-03：单个文件 ≤5MB，TC-F4-07）")
+    @PostMapping("/tasks/{id}/attachments")
+    public ApiResponse<AttachmentVO> uploadAttachment(@PathVariable Long id,
+                                                      @RequestParam("file") MultipartFile file) {
+        return ApiResponse.ok(executeService.upload(id, file));
+    }
+
+    @Operation(summary = "任务附件列表")
+    @GetMapping("/tasks/{id}/attachments")
+    public ApiResponse<List<AttachmentVO>> attachments(@PathVariable Long id) {
+        return ApiResponse.ok(executeService.attachments(id));
+    }
+
+    @Operation(summary = "下载随访附件")
+    @GetMapping("/attachments/{attId}/download")
+    public ResponseEntity<Resource> download(@PathVariable Long attId) {
+        AttachmentVO att = executeService.attachmentsOf(attId);
+        Resource resource = executeService.download(attId);
+        String encoded = URLEncoder.encode(att.getFileName(), StandardCharsets.UTF_8).replace("+", "%20");
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename*=UTF-8''" + encoded)
+                .contentType(MediaType.APPLICATION_OCTET_STREAM)
+                .body(resource);
     }
 
     @Operation(summary = "调整随访计划（F3-04）", description = "修改下次随访日期/频次/方式，必须填写原因并留痕")
@@ -86,6 +206,7 @@ public class FollowupController {
 
     @Operation(summary = "失访识别（F3-05）",
             description = "扫描超期未随访的计划并标记失访；days 默认 14，可传 patientId 只处理单个患者")
+    @RequirePerm("followup:lost:manage")
     @PostMapping("/lost/detect")
     public ApiResponse<LostDetectResultVO> detectLost(@RequestParam(required = false) Integer days,
                                                       @RequestParam(required = false) Long patientId) {
@@ -99,6 +220,7 @@ public class FollowupController {
     }
 
     @Operation(summary = "恢复随访（F3-05）", description = "患者回到在管，相关计划恢复执行中，并记录恢复日志")
+    @RequirePerm("followup:lost:manage")
     @PostMapping("/lost/{patientId}/recover")
     public ApiResponse<LostFollowupVO> recover(@PathVariable Long patientId) {
         return ApiResponse.ok(followupService.recoverLost(patientId));

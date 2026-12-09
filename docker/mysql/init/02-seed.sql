@@ -44,3 +44,39 @@ INSERT INTO alert_rule (disease_id, alert_type, metric_type, upper_limit, lower_
   (4, '指标异常', '血压',     140, 90,  '较重', 3, '启用')
 ON DUPLICATE KEY UPDATE upper_limit = VALUES(upper_limit), lower_limit = VALUES(lower_limit),
                         level = VALUES(level), window_days = VALUES(window_days);
+
+-- F1-06 数据字典初始数据（7 类，与 patient/alert/followup 等表的取值口径一致）
+INSERT INTO sys_dict_type (dict_type, type_name, sort_no, remark) VALUES
+  ('risk_level',     '风险分层',    10, '与 patient.risk_level 一致，F1-03 分层结果'),
+  ('patient_status', '档案状态',    20, '与 patient.status 一致'),
+  ('gender',         '性别',        30, '建档必填'),
+  ('followup_way',   '随访方式',    40, '与 followup_plan.way、followup_task 一致'),
+  ('alert_type',     '预警类型',    50, '与 alert.alert_type 一致'),
+  ('alert_level',    '预警等级',    60, '与 alert.level 一致'),
+  ('adherence',      '服药依从性',  70, '与 followup_record.compliance、medication.adherence_level 一致')
+ON DUPLICATE KEY UPDATE type_name = VALUES(type_name), sort_no = VALUES(sort_no), remark = VALUES(remark);
+
+INSERT INTO sys_dict (dict_type, dict_code, dict_label, sort_no, remark) VALUES
+  ('risk_level',     '低危',        '低危',       1, NULL),
+  ('risk_level',     '中危',        '中危',       2, NULL),
+  ('risk_level',     '高危',        '高危',       3, NULL),
+  ('risk_level',     '极高危',      '极高危',     4, NULL),
+  ('patient_status', '在管',        '在管',       1, NULL),
+  ('patient_status', '失访',        '失访',       2, '超随访窗口且联系不上，由护士确认'),
+  ('patient_status', '转出',        '转出',       3, NULL),
+  ('gender',         '男',          '男',         1, NULL),
+  ('gender',         '女',          '女',         2, NULL),
+  ('followup_way',   '门诊随访',    '门诊随访',   1, NULL),
+  ('followup_way',   '电话随访',    '电话随访',   2, '最常用，护士按任务清单拨打'),
+  ('followup_way',   '上门随访',    '上门随访',   3, '高危/极高危患者'),
+  ('alert_type',     '指标异常',    '指标异常',   1, '单次或连续超标'),
+  ('alert_type',     '失访',        '失访',       2, NULL),
+  ('alert_type',     '漏服药',      '漏服药',     3, NULL),
+  ('alert_type',     '连续未测量',  '连续未测量', 4, NULL),
+  ('alert_level',    '一般',        '一般',       1, '48 小时内复核'),
+  ('alert_level',    '较重',        '较重',       2, '24 小时内处置'),
+  ('alert_level',    '紧急',        '紧急',       3, '直接分派家庭医生'),
+  ('adherence',      '规律',        '规律',       1, NULL),
+  ('adherence',      '间断',        '间断',       2, NULL),
+  ('adherence',      '不服药',      '不服药',     3, '需重点跟进')
+ON DUPLICATE KEY UPDATE dict_label = VALUES(dict_label), sort_no = VALUES(sort_no), remark = VALUES(remark);

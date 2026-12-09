@@ -237,6 +237,8 @@ $fu = Put-Json "$BaseUrl/api/patients/$fpid/families/$fidFirst" (@{ authorized =
 Check "revoke authorized ok" ($fu.Body.code -eq 0) "code=$($fu.Body.code)"
 
 Write-Host "`n=== 10. access (F1-05) ==="
+# 说明：F1-06 起 40300 按 HTTP 403 返回，且「跨团队授权」需要 patient:grant（医生/管理员），
+# 护士无法自行授权，因此护士路径断言「被拒」，授权路径用管理员验证。
 $ap = Post-Json "$BaseUrl/api/patients" (@{ name = "调阅冒烟$suffix"; gender = "男"; birthday = "1950-01-01"; address = "自动化地址"; doctorId = 1 } | ConvertTo-Json -Compress) $auth
 Check "create patient for access test" ($ap.Body.code -eq 0) ($ap.Body.message)
 $apid = $ap.Body.data.id
@@ -245,7 +247,7 @@ $ac = Get-Json "$BaseUrl/api/patients/$apid/access-check" $auth
 Check "admin can access" ($ac.Body.data.canAccess -eq $true) "canAccess=$($ac.Body.data.canAccess)"
 Check "admin flag true" ($ac.Body.data.admin -eq $true)
 
-# 跨团队账号（杨涛：二团队）
+# 护士（二团队）跨团队：能查权限状态，但不能看详情、不能自行授权
 $cross = Post-Json "$BaseUrl/api/auth/login" (@{ username = "yangtao"; password = "123456" } | ConvertTo-Json -Compress) @{}
 Check "cross-team login ok" ($cross.Body.code -eq 0)
 $crossAuth = @{ Authorization = "Bearer $($cross.Body.data.token)" }
@@ -255,31 +257,34 @@ Check "cross-team denied before grant" ($deny.Body.data.canAccess -eq $false) "c
 Check "deny reason mentions authorization" ($deny.Body.data.reason -like "*授权*") "reason=$($deny.Body.data.reason)"
 
 $denyDetail = Get-Json "$BaseUrl/api/patients/$apid" $crossAuth
-Check "cross-team detail blocked" ($denyDetail.Body.code -eq 40300) "code=$($denyDetail.Body.code)"
+Check "cross-team detail blocked with HTTP 403" ($denyDetail.Status -eq 403) "status=$($denyDetail.Status)"
 
-$grant = Post-Json "$BaseUrl/api/patients/$apid/access-grants" (@{ purpose = "冒烟跨团队会诊"; hours = 2 } | ConvertTo-Json -Compress) $crossAuth
-Check "grant created" ($grant.Body.code -eq 0) "code=$($grant.Body.code)"
-Check "grant is valid" ($grant.Body.data.valid -eq $true)
+$denyGrant = Post-Json "$BaseUrl/api/patients/$apid/access-grants" (@{ purpose = "冒烟跨团队会诊"; hours = 2 } | ConvertTo-Json -Compress) $crossAuth
+Check "nurse cannot self-grant (patient:grant)" ($denyGrant.Status -eq 403) "status=$($denyGrant.Status)"
 
-$allow = Get-Json "$BaseUrl/api/patients/$apid/access-check" $crossAuth
-Check "cross-team allowed after grant" ($allow.Body.data.canAccess -eq $true) "canAccess=$($allow.Body.data.canAccess)"
-
-$detailOk = Get-Json "$BaseUrl/api/patients/$apid" $crossAuth
-Check "cross-team detail allowed after grant" ($detailOk.Body.code -eq 0) "code=$($detailOk.Body.code)"
-
-$logs = Get-Json "$BaseUrl/api/patients/$apid/access-logs" $auth
-Check "access log written" ($logs.Body.data.Count -ge 1) "count=$($logs.Body.data.Count)"
-$grantLog = $logs.Body.data | Where-Object { $_.accessType -eq "跨团队授权" }
-Check "log type is cross-team" ($null -ne $grantLog) "types=$(($logs.Body.data | ForEach-Object { $_.accessType }) -join ',')"
-Check "log keeps purpose" ($grantLog.purpose -like "*会诊*") "purpose=$($grantLog.purpose)"
-
-# 同团队无需授权
+# 同团队护士可直接查看，但同样不能发起授权
 $same = Post-Json "$BaseUrl/api/auth/login" (@{ username = "tangxin"; password = "123456" } | ConvertTo-Json -Compress) @{}
 $sameAuth = @{ Authorization = "Bearer $($same.Body.data.token)" }
 $sameCheck = Get-Json "$BaseUrl/api/patients/$apid/access-check" $sameAuth
 Check "same team can access" ($sameCheck.Body.data.canAccess -eq $true) "reason=$($sameCheck.Body.data.reason)"
-$sameGrant = Post-Json "$BaseUrl/api/patients/$apid/access-grants" (@{ purpose = "无意义" } | ConvertTo-Json -Compress) $sameAuth
-Check "same team grant rejected" ($sameGrant.Body.code -eq 40000) "code=$($sameGrant.Body.code)"
+$sameGrant = Post-Json "$BaseUrl/api/patients/$apid/access-grants" (@{ purpose = "同团队无意义授权" } | ConvertTo-Json -Compress) $sameAuth
+Check "same team grant rejected by role" ($sameGrant.Status -eq 403) "status=$($sameGrant.Status)"
+
+# 管理员（管理组）对三团队患者发起跨团队授权，走通授权与留痕
+$grant = Post-Json "$BaseUrl/api/patients/$apid/access-grants" (@{ purpose = "冒烟跨团队会诊"; hours = 2 } | ConvertTo-Json -Compress) $auth
+Check "admin grant created" ($grant.Body.code -eq 0) "code=$($grant.Body.code)"
+Check "grant is valid" ($grant.Body.data.valid -eq $true)
+
+$grantList = Get-Json "$BaseUrl/api/patients/$apid/access-grants" $auth
+Check "grant list has records" ($grantList.Body.data.Count -ge 1) "count=$($grantList.Body.data.Count)"
+
+$detailOk = Get-Json "$BaseUrl/api/patients/$apid" $auth
+Check "detail allowed for admin" ($detailOk.Body.code -eq 0) "code=$($detailOk.Body.code)"
+
+$logs = Get-Json "$BaseUrl/api/patients/$apid/access-logs" $auth
+Check "access log written" ($logs.Body.data.Count -ge 1) "count=$($logs.Body.data.Count)"
+Check "log type is admin" ($logs.Body.data[0].accessType -eq "管理员") "type=$($logs.Body.data[0].accessType)"
+Check "log records operator" ([bool]$logs.Body.data[0].userName) "user=$($logs.Body.data[0].userName)"
 
 Write-Host "`n=== 11. followup spec & plan (F3-01/F3-02) ==="
 $sp = Get-Json "$BaseUrl/api/followup/specs" $auth
@@ -338,7 +343,9 @@ $plan = $plans.Body.data.list | Where-Object { $_.status -eq "执行中" } | Sel
 if ($null -eq $plan) { $plan = $plans.Body.data.list[0] }
 Check "found a plan to adjust" ($null -ne $plan) "planId=$($plan.id)"
 
-$adjBody = @{ nextDate = (Get-Date).AddDays(20).ToString("yyyy-MM-dd"); freqDays = 30; way = "门诊随访"; reason = "冒烟调整：血压波动，加密随访" } | ConvertTo-Json -Compress
+$adjFreq = 30 + ([int]$suffix % 5) * 5
+$adjDays = 20 + ([int]$suffix % 3)
+$adjBody = @{ nextDate = (Get-Date).AddDays($adjDays).ToString("yyyy-MM-dd"); freqDays = $adjFreq; way = "门诊随访"; reason = "冒烟调整：血压波动，加密随访" } | ConvertTo-Json -Compress
 $adj = Put-Json "$BaseUrl/api/followup/plans/$($plan.id)/adjust" $adjBody $auth
 Check "adjust plan ok" ($adj.Body.code -eq 0) "code=$($adj.Body.code) msg=$($adj.Body.message)"
 Check "adjust keeps old freq" ([bool]$adj.Body.data.fromFreq) "fromFreq=$($adj.Body.data.fromFreq)"
@@ -369,7 +376,64 @@ $genKeep = Post-Json "$BaseUrl/api/followup/plans/generate?year=2026" "" $auth
 Check "generate keeps adjusted plans" ($genKeep.Body.data.adjusted -ge 1) "adjusted=$($genKeep.Body.data.adjusted)"
 $afterGen = Get-Json "$BaseUrl/api/followup/plans?size=50&planYear=2026" $auth
 $kept = $afterGen.Body.data.list | Where-Object { $_.id -eq $plan.id }
-Check "adjusted freq preserved after generate" ($kept.freqText -like "*30*") "freqText=$($kept.freqText)"
+Check "adjusted freq preserved after generate" ($kept.freqText -like "*$adjFreq*") "freqText=$($kept.freqText) expect=$adjFreq"
+
+Write-Host "`n=== 14. medication scope (F5 越权修复) ==="
+$mp = Post-Json "$BaseUrl/api/patients" (@{ name = "用药冒烟$suffix"; gender = "男"; birthday = "1955-05-05"; address = "自动化地址"; doctorId = 1 } | ConvertTo-Json -Compress) $auth
+Check "create patient for medication test" ($mp.Body.code -eq 0) ($mp.Body.message)
+$mpid = $mp.Body.data.id
+$todayStr = (Get-Date).ToString("yyyy-MM-dd")
+
+$medCross = Post-Json "$BaseUrl/api/medications" (@{ patientId = $mpid; drugName = "冒烟药$suffix"; dosage = "1 片"; freq = "每日 1 次"; startDate = $todayStr } | ConvertTo-Json -Compress) $crossAuth
+Check "cross-team cannot create medication" ($medCross.Status -eq 403) "status=$($medCross.Status)"
+
+$medSelf = Post-Json "$BaseUrl/api/medications" (@{ patientId = $mpid; drugName = "冒烟药$suffix"; dosage = "1 片"; freq = "每日 1 次"; startDate = $todayStr } | ConvertTo-Json -Compress) $sameAuth
+Check "same-team can create medication" ($medSelf.Body.code -eq 0) "code=$($medSelf.Body.code)"
+$medId = $medSelf.Body.data.id
+
+$listCross = Get-Json "$BaseUrl/api/medications?page=1&size=50" $crossAuth
+Check "cross-team medication list empty" ($listCross.Body.data.total -eq 0) "total=$($listCross.Body.data.total)"
+$listSame = Get-Json "$BaseUrl/api/medications?page=1&size=50" $sameAuth
+Check "same-team medication list not empty" ($listSame.Body.data.total -ge 1) "total=$($listSame.Body.data.total)"
+
+$optCross = Get-Json "$BaseUrl/api/medications/patient-options" $crossAuth
+Check "cross-team patient options empty" ($optCross.Body.data.Count -eq 0) "count=$($optCross.Body.data.Count)"
+
+$remCross = Post-Json "$BaseUrl/api/medication-reminders" (@{ medicationId = $medId; remindTime = "08:15:00"; remindType = "仅短信"; receiver = "患者本人" } | ConvertTo-Json -Compress) $crossAuth
+Check "cross-team cannot create reminder" ($remCross.Status -eq 403) "status=$($remCross.Status)"
+
+$adhCross = Post-Json "$BaseUrl/api/medication-adherences" (@{ medicationId = $medId; recordDate = $todayStr; missedCount = 1; stopFlag = $false } | ConvertTo-Json -Compress) $crossAuth
+Check "cross-team cannot write adherence" ($adhCross.Status -eq 403) "status=$($adhCross.Status)"
+
+$analyzeCross = Get-Json "$BaseUrl/api/medication-adherences/analyze?patientId=$mpid" $crossAuth
+Check "cross-team cannot analyze" ($analyzeCross.Status -eq 403) "status=$($analyzeCross.Status)"
+
+$analyzeSame = Get-Json "$BaseUrl/api/medication-adherences/analyze?patientId=$mpid" $sameAuth
+Check "same-team can analyze" ($analyzeSame.Body.code -eq 0) "code=$($analyzeSame.Body.code)"
+
+$summaryCross = Get-Json "$BaseUrl/api/medication-reminders/records/summary" $crossAuth
+Check "cross-team summary is scoped" ($summaryCross.Body.data.todayTotal -eq 0) "todayTotal=$($summaryCross.Body.data.todayTotal)"
+
+Write-Host "`n=== 15. followup task & review (F4) ==="
+$tl = Get-Json "$BaseUrl/api/followup/tasks?page=1&size=10" $auth
+Check "task list reachable" ($tl.Body.code -eq 0) "code=$($tl.Body.code)"
+
+$ts = Get-Json "$BaseUrl/api/followup/tasks/summary" $auth
+Check "task summary reachable" ($ts.Body.code -eq 0) "code=$($ts.Body.code)"
+Check "task summary has pending" ($null -ne $ts.Body.data.pending) "pending=$($ts.Body.data.pending)"
+
+# 复核列表曾因 mapper 缺 XML 语句返回 500，这里做回归保护
+$rv = Get-Json "$BaseUrl/api/followup/records/review-list?page=1&size=10" $auth
+Check "review list reachable (no 500)" ($rv.Body.code -eq 0) "code=$($rv.Body.code)"
+
+$completeMissing = Post-Json "$BaseUrl/api/followup/tasks/999999/complete" (@{ followupWay = "电话随访"; content = "冒烟"; compliance = "规律" } | ConvertTo-Json -Compress) $auth
+Check "complete missing task rejected" ($completeMissing.Body.code -eq 40400) "code=$($completeMissing.Body.code)"
+
+$reviewMissing = Post-Json "$BaseUrl/api/followup/records/999999/review" (@{ reviewStatus = "通过" } | ConvertTo-Json -Compress) $auth
+Check "review missing record rejected" ($reviewMissing.Body.code -eq 40400) "code=$($reviewMissing.Body.code)"
+
+$reviewBad = Post-Json "$BaseUrl/api/followup/records/1/review" (@{ reviewStatus = "退回修改" } | ConvertTo-Json -Compress) $auth
+Check "review reject needs note" ($reviewBad.Body.code -eq 40000) "code=$($reviewBad.Body.code)"
 
 Write-Host ""
 Write-Host ("RESULT: " + $script:passCount + " passed, " + $script:failCount + " failed") -ForegroundColor Yellow
