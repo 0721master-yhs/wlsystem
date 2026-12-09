@@ -44,7 +44,7 @@ CREATE TABLE IF NOT EXISTS patient (
   doctor_id   BIGINT       NOT NULL COMMENT '签约家庭医生',
   risk_level  VARCHAR(10)  NOT NULL COMMENT '低危/中危/高危/极高危',
   sign_flag   TINYINT(1)   NOT NULL DEFAULT 0 COMMENT '是否签约',
-  status      VARCHAR(10)  NOT NULL DEFAULT '在管' COMMENT '在管/转出/死亡',
+  status      VARCHAR(10)  NOT NULL DEFAULT '在管' COMMENT '在管/失访/转出/死亡',
   created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   UNIQUE KEY uk_patient_no (patient_no),
@@ -287,6 +287,37 @@ CREATE TABLE IF NOT EXISTS followup_spec (
   UNIQUE KEY uk_spec_disease_level (disease_id, risk_level)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='随访规范配置（F3-01）';
 
+CREATE TABLE IF NOT EXISTS followup_lost_log (
+  id            BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
+  patient_id    BIGINT       NOT NULL COMMENT '患者ID',
+  plan_id       BIGINT       DEFAULT NULL COMMENT '随访计划ID',
+  disease_id    BIGINT       DEFAULT NULL COMMENT '病种ID',
+  plan_date     DATE         DEFAULT NULL COMMENT '计划随访日期',
+  overdue_days  INT          DEFAULT NULL COMMENT '超期天数',
+  action        VARCHAR(10)  NOT NULL COMMENT '动作：标记失访/恢复',
+  operator      VARCHAR(32)  DEFAULT NULL COMMENT '操作人（定时任务为 system）',
+  created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_lost_patient (patient_id, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='失访标记与恢复记录（F3-05）';
+
+CREATE TABLE IF NOT EXISTS followup_plan_change (
+  id          BIGINT       NOT NULL AUTO_INCREMENT COMMENT '主键',
+  plan_id     BIGINT       NOT NULL COMMENT '随访计划ID',
+  patient_id  BIGINT       NOT NULL COMMENT '患者ID',
+  from_date   DATE         DEFAULT NULL COMMENT '原下次随访日期',
+  to_date     DATE         DEFAULT NULL COMMENT '新下次随访日期',
+  from_freq   VARCHAR(20)  DEFAULT NULL COMMENT '原频次',
+  to_freq     VARCHAR(20)  DEFAULT NULL COMMENT '新频次',
+  from_way    VARCHAR(20)  DEFAULT NULL COMMENT '原随访方式',
+  to_way      VARCHAR(20)  DEFAULT NULL COMMENT '新随访方式',
+  reason      VARCHAR(200) NOT NULL COMMENT '调整原因',
+  operator    VARCHAR(32)  DEFAULT NULL COMMENT '操作人',
+  created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  KEY idx_change_plan (plan_id, created_at)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='随访计划调整留痕（F3-04）';
+
 CREATE TABLE IF NOT EXISTS sys_user (
   id          BIGINT      NOT NULL AUTO_INCREMENT COMMENT '用户ID',
   username    VARCHAR(32) NOT NULL COMMENT '登录账号',
@@ -299,3 +330,115 @@ CREATE TABLE IF NOT EXISTS sys_user (
   PRIMARY KEY (id),
   UNIQUE KEY uk_username (username)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='系统用户（登录用）';
+
+-- ---------------------------------------------------------------
+-- F1-06 数据字典（公共基础）：类型表 + 字典项表
+--   1) 业务表（patient.risk_level、alert.alert_type 等）里存的是
+--      dict_code 原值，dict_label 只用于界面展示；
+--   2) 停用只改 status，不物理删除——删掉会让历史数据失去标签；
+--   3) 类型与取值一旦被业务数据引用就不再修改（接口层禁止改）。
+-- ---------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS sys_dict_type (
+  dict_type   VARCHAR(32)  NOT NULL COMMENT '类型编码，如 risk_level',
+  type_name   VARCHAR(64)  NOT NULL COMMENT '类型名称，如 风险分层',
+  sort_no     INT          NOT NULL DEFAULT 0 COMMENT '显示顺序',
+  remark      VARCHAR(200) DEFAULT NULL COMMENT '用途说明',
+  created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (dict_type)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='数据字典类型（F1-06）';
+
+CREATE TABLE IF NOT EXISTS sys_dict (
+  id          BIGINT       NOT NULL AUTO_INCREMENT COMMENT '字典项ID',
+  dict_type   VARCHAR(32)  NOT NULL COMMENT '所属类型',
+  dict_code   VARCHAR(64)  NOT NULL COMMENT '取值（业务表存这个）',
+  dict_label  VARCHAR(64)  NOT NULL COMMENT '显示名称',
+  sort_no     INT          NOT NULL DEFAULT 0 COMMENT '同类型内排序',
+  status      TINYINT(1)   NOT NULL DEFAULT 1 COMMENT '1 启用 0 停用',
+  remark      VARCHAR(200) DEFAULT NULL,
+  created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_dict_type_code (dict_type, dict_code),
+  KEY idx_dict_type_status (dict_type, status, sort_no)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='数据字典项（F1-06）';
+
+-- ---------------------------------------------------------------
+-- F1-06 操作审计：谁在什么时间、从哪个 IP、对哪个对象做了什么
+--   1) 只记"已声明要审计"的接口（@AuditOp），不是全量访问日志；
+--   2) 不存请求体，避免把密码、病历经明文写进日志；
+--   3) 查询条件是白名单字段，IP 落库前打码；
+--   4) 档案调阅单独记 patient_access_log（F1-05），这里不重复记。
+-- ---------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS sys_audit_log (
+  id           BIGINT        NOT NULL AUTO_INCREMENT COMMENT '主键',
+  user_id      BIGINT        DEFAULT NULL COMMENT '操作人ID',
+  username     VARCHAR(64)   DEFAULT NULL COMMENT '操作人账号',
+  real_name    VARCHAR(64)   DEFAULT NULL COMMENT '操作人姓名',
+  role_code    VARCHAR(20)   DEFAULT NULL COMMENT '操作人角色',
+  team_name    VARCHAR(64)   DEFAULT NULL COMMENT '操作人团队',
+  module       VARCHAR(32)   NOT NULL COMMENT '模块：档案/字典/审计/认证',
+  action       VARCHAR(32)   NOT NULL COMMENT '操作：新增/修改/停用/导出/登录',
+  biz_type     VARCHAR(32)   DEFAULT NULL COMMENT '对象类型',
+  biz_id       VARCHAR(64)   DEFAULT NULL COMMENT '对象ID',
+  method       VARCHAR(8)    NOT NULL COMMENT 'HTTP 方法',
+  uri          VARCHAR(200)  NOT NULL COMMENT '请求路径（不含参数值）',
+  query_string VARCHAR(500)  DEFAULT NULL COMMENT '查询条件（敏感字段已剔除）',
+  ip           VARCHAR(64)   DEFAULT NULL COMMENT '来源IP（已打码）',
+  status       INT           NOT NULL COMMENT 'HTTP 状态码',
+  success      TINYINT       NOT NULL DEFAULT 1 COMMENT '1 成功 0 失败',
+  error_msg    VARCHAR(500)  DEFAULT NULL COMMENT '失败原因',
+  cost_ms      INT           DEFAULT NULL COMMENT '耗时（毫秒）',
+  created_at   DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '发生时间',
+  PRIMARY KEY (id),
+  KEY idx_audit_created (created_at),
+  KEY idx_audit_user (user_id, created_at),
+  KEY idx_audit_module (module, action)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='操作审计日志（F1-06）';
+
+-- ---------------------------------------------------------------
+-- 健康教育（F7）建表：原先分散在 sql/f7_01_material.sql、sql/f7_03_push.sql、
+-- sql/f7_04_feedback.sql，2026-12-09 合并进公共建库脚本。
+-- 原因：新同学按《开发环境搭建手册》执行 docker compose up -d 时，
+-- 只会跑 init 目录，F7 的两张表不存在，健康教育页面一访问就报 500。
+-- 原来那三个文件保留不动（已建过库的环境仍可用它们增量补表），
+-- 但新库只需要本文件。
+-- 说明：
+--   1) 业务侧使用 edu_material（含创建人、状态流转），公共脚本中的
+--      education 表保留不动，避免影响其他模块；
+--   2) 外键关系在应用层校验，此处只建索引，不建物理外键；
+--   3) 状态流转：草稿 → 待审核 → 已发布，仅允许单向推进；
+--   4) edu_push_record 已包含 F7-04 追加的三列（首次阅读时间、累计阅读时长、
+--      收藏标记），因此不需要再单独跑 f7_04_feedback.sql。
+-- ---------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS edu_material (
+  id             BIGINT       NOT NULL AUTO_INCREMENT COMMENT '资料ID',
+  title          VARCHAR(64)  NOT NULL COMMENT '标题',
+  disease_id     BIGINT       NOT NULL COMMENT '适用病种（disease.id）',
+  material_type  VARCHAR(20)  NOT NULL COMMENT '类型：图文/音频/问答',
+  read_level     VARCHAR(10)  NOT NULL COMMENT '阅读难度：基础/进阶',
+  publish_status VARCHAR(10)  NOT NULL DEFAULT '草稿' COMMENT '状态：草稿/待审核/已发布',
+  content        TEXT         DEFAULT NULL COMMENT '内容',
+  creator_id     BIGINT       NOT NULL COMMENT '创建人（sys_user.id）',
+  created_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  PRIMARY KEY (id),
+  KEY idx_material_disease (disease_id, publish_status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='健康教育资料库表（F7-01）';
+
+CREATE TABLE IF NOT EXISTS edu_push_record (
+  id                BIGINT      NOT NULL AUTO_INCREMENT COMMENT '记录ID',
+  push_id           BIGINT      NOT NULL COMMENT '推送批次号（同一次推送的所有记录共享）',
+  material_id       BIGINT      NOT NULL COMMENT '资料ID（edu_material.id）',
+  patient_id        BIGINT      NOT NULL COMMENT '患者ID（patient.id）',
+  pushed_at         DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '推送时间',
+  status            VARCHAR(10) NOT NULL DEFAULT 'UNREAD' COMMENT '阅读状态：UNREAD未读/READ已读',
+  first_read_at     DATETIME    DEFAULT NULL COMMENT '首次阅读时间（空=未读，仅首次回执写入）',
+  read_duration_sec INT         NOT NULL DEFAULT 0 COMMENT '累计阅读时长（秒）',
+  favorited         TINYINT     NOT NULL DEFAULT 0 COMMENT '是否收藏：0否/1是',
+  receiver          VARCHAR(32) DEFAULT NULL COMMENT '代收人（家属代收时回填）',
+  PRIMARY KEY (id),
+  KEY idx_push_material (material_id, push_id),
+  KEY idx_push_patient (patient_id, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='宣教推送记录表（F7-03 + F7-04）';

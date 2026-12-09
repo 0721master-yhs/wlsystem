@@ -5,11 +5,14 @@ import com.med.module.patient.entity.Patient;
 import com.med.module.patient.entity.RiskLevelLog;
 import com.med.module.patient.vo.AccessGrantVO;
 import com.med.module.patient.vo.AccessLogVO;
+import com.med.module.patient.vo.DoctorBriefVO;
+import com.med.module.patient.vo.TeamRiskSummaryVO;
 import com.med.module.patient.vo.MetricStatVO;
 import com.med.module.patient.vo.PatientFamilyVO;
 import com.med.module.patient.vo.PatientDiseaseVO;
 import com.med.module.patient.vo.PatientVO;
 import com.med.module.patient.vo.RiskLevelLogVO;
+import com.med.module.system.vo.DiseaseOption;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
@@ -139,4 +142,18 @@ public interface PatientMapper {
                         @Param("teamName") String teamName,
                         @Param("accessType") String accessType,
                         @Param("purpose") String purpose);
+
+    // ---------- F1-06 导入导出 ----------
+
+    /** 按工号批量查签约医生（导入时把工号换成本系统 doctor.id） */
+    List<DoctorBriefVO> selectDoctorsByNos(@Param("nos") List<String> nos);
+
+    /** 按病种编码批量查病种（导入时把编码换成 disease.id） */
+    List<DiseaseOption> selectDiseasesByCodes(@Param("codes") List<String> codes);
+
+    /** 导出用：按条件取一批（不分页，上限由调用方控制） */
+    List<PatientVO> selectForExport(@Param("q") PatientQuery q, @Param("limit") int limit);
+
+    /** 统计报表：按团队 × 风险分层计数，teamName 为空表示不限团队 */
+    List<TeamRiskSummaryVO> selectTeamRiskSummary(@Param("teamName") String teamName);
 }

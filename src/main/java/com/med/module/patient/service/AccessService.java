@@ -82,6 +82,14 @@ public class AccessService {
         return vo;
     }
 
+    /** 只做数据范围校验、不记调阅日志：子资源读写（病种、分层、家属等）先过这一关 */
+    public void requireAccess(Long patientId) {
+        AccessCheckVO vo = check(patientId);
+        if (!Boolean.TRUE.equals(vo.getCanAccess())) {
+            throw new BizException(ResultCode.FORBIDDEN.code(), vo.getReason());
+        }
+    }
+
     /** 校验并写调阅记录（在查看详情时调用） */
     @Transactional
     public AccessCheckVO checkAndLog(Long patientId) {

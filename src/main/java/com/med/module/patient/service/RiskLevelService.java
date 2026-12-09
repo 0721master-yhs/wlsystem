@@ -39,9 +39,11 @@ public class RiskLevelService {
     private static final String LEVEL_CRITICAL = "极高危";
 
     private final PatientMapper patientMapper;
+    private final AccessService accessService;
 
-    public RiskLevelService(PatientMapper patientMapper) {
+    public RiskLevelService(PatientMapper patientMapper, AccessService accessService) {
         this.patientMapper = patientMapper;
+        this.accessService = accessService;
     }
 
     /** 计算建议分层，不修改任何数据 */
@@ -50,6 +52,7 @@ public class RiskLevelService {
         if (patient == null) {
             throw new BizException(ResultCode.NOT_FOUND.code(), "档案不存在或已删除");
         }
+        accessService.requireAccess(patientId);
 
         List<String> missing = new ArrayList<>();
         List<RiskSuggestionVO.RiskFactorVO> factors = new ArrayList<>();
@@ -137,6 +140,7 @@ public class RiskLevelService {
         if (patient == null) {
             throw new BizException(ResultCode.NOT_FOUND.code(), "档案不存在或已删除");
         }
+        accessService.requireAccess(patientId);
         String from = patient.getRiskLevel();
         String to = req.getRiskLevel();
         if (to.equals(from)) {
@@ -173,9 +177,7 @@ public class RiskLevelService {
 
     /** 分层变更历史 */
     public List<RiskLevelLogVO> history(Long patientId) {
-        if (patientMapper.selectById(patientId) == null) {
-            throw new BizException(ResultCode.NOT_FOUND.code(), "档案不存在或已删除");
-        }
+        accessService.requireAccess(patientId);
         return patientMapper.selectRiskLogs(patientId);
     }
 

@@ -149,4 +149,134 @@
           AND plan_year = #{planYear}
     </select>
 
+    <!-- ========== F3-05 失访识别 ========== -->
+
+    <sql id="lostColumns">
+        fp.id           AS planId,
+        p.id            AS patientId,
+        p.patient_no    AS patientNo,
+        p.name          AS patientName,
+        p.risk_level    AS riskLevel,
+        fp.disease_id   AS diseaseId,
+        s.disease_name  AS diseaseName,
+        fp.next_date    AS planDate,
+        DATEDIFF(CURDATE(), fp.next_date) AS overdueDays,
+        fp.doctor_id    AS doctorId,
+        doc.name        AS doctorName,
+        doc.team_name   AS teamName,
+        fp.status       AS planStatus,
+        p.status        AS patientStatus
+    </sql>
+
+    <select id="selectOverduePlans" resultType="com.med.module.followup.vo.LostFollowupVO">
+        SELECT <include refid="lostColumns"/>
+        FROM followup_plan fp
+        JOIN patient p ON p.id = fp.patient_id
+        LEFT JOIN disease s ON s.id = fp.disease_id
+        LEFT JOIN doctor doc ON doc.id = fp.doctor_id
+        WHERE fp.status = '执行中'
+          AND p.status = '在管'
+          AND fp.next_date IS NOT NULL
+          AND DATEDIFF(CURDATE(), fp.next_date) &gt; #{days}
+        <if test="teamName != null and teamName != ''">AND doc.team_name = #{teamName}</if>
+        <if test="patientId != null">AND p.id = #{patientId}</if>
+        ORDER BY fp.next_date
+    </select>
+
+    <select id="selectLostList" resultType="com.med.module.followup.vo.LostFollowupVO">
+        SELECT <include refid="lostColumns"/>
+        FROM followup_plan fp
+        JOIN patient p ON p.id = fp.patient_id
+        LEFT JOIN disease s ON s.id = fp.disease_id
+        LEFT JOIN doctor doc ON doc.id = fp.doctor_id
+        WHERE p.status = '失访'
+        <if test="teamName != null and teamName != ''">AND doc.team_name = #{teamName}</if>
+        ORDER BY fp.next_date
+    </select>
+
+    <update id="markPlanLost">
+        UPDATE followup_plan SET status = '失访' WHERE id = #{planId}
+    </update>
+
+    <update id="markPatientLost">
+        UPDATE patient SET status = '失访' WHERE id = #{patientId}
+    </update>
+
+    <update id="recoverPlans">
+        UPDATE followup_plan SET status = '执行中' WHERE patient_id = #{patientId} AND status = '失访'
+    </update>
+
+    <update id="recoverPatient">
+        UPDATE patient SET status = '在管' WHERE id = #{patientId}
+    </update>
+
+    <insert id="insertLostLog">
+        INSERT INTO followup_lost_log (patient_id, plan_id, disease_id, plan_date, overdue_days, action, operator)
+        VALUES (#{patientId}, #{planId}, #{diseaseId}, #{planDate}, #{overdueDays}, #{action}, #{operator})
+    </insert>
+
+
+    <!-- ========== F3-04 计划调整 ========== -->
+
+    <select id="selectPlanForAdjust" resultType="com.med.module.followup.vo.LostFollowupVO">
+        SELECT fp.id          AS planId,
+               fp.patient_id  AS patientId,
+               p.patient_no   AS patientNo,
+               p.name         AS patientName,
+               p.risk_level   AS riskLevel,
+               fp.disease_id  AS diseaseId,
+               s.disease_name AS diseaseName,
+               fp.next_date   AS planDate,
+               fp.followup_freq AS freqText,
+               fp.followup_way  AS way,
+               fp.doctor_id   AS doctorId,
+               doc.name       AS doctorName,
+               doc.team_name  AS teamName,
+               fp.status      AS planStatus,
+               p.status       AS patientStatus
+        FROM followup_plan fp
+        JOIN patient p ON p.id = fp.patient_id
+        LEFT JOIN disease s ON s.id = fp.disease_id
+        LEFT JOIN doctor doc ON doc.id = fp.doctor_id
+        WHERE fp.id = #{planId}
+    </select>
+
+    <update id="updatePlanSchedule">
+        UPDATE followup_plan
+        SET next_date = #{nextDate},
+            followup_freq = #{freqText},
+            followup_way = #{way}
+        WHERE id = #{planId}
+    </update>
+
+    <insert id="insertPlanChange">
+        INSERT INTO followup_plan_change (plan_id, patient_id, from_date, to_date, from_freq, to_freq,
+                                          from_way, to_way, reason, operator)
+        VALUES (#{planId}, #{patientId}, #{fromDate}, #{toDate}, #{fromFreq}, #{toFreq},
+                #{fromWay}, #{toWay}, #{reason}, #{operator})
+    </insert>
+
+    <select id="selectPlanChanges" resultType="com.med.module.followup.vo.PlanChangeVO">
+        SELECT id, plan_id AS planId, patient_id AS patientId,
+               from_date AS fromDate, to_date AS toDate,
+               from_freq AS fromFreq, to_freq AS toFreq,
+               from_way AS fromWay, to_way AS toWay,
+               reason, operator, created_at AS createdAt
+        FROM followup_plan_change
+        WHERE plan_id = #{planId}
+        ORDER BY id DESC
+        LIMIT 20
+    </select>
+
+
+    <select id="selectPlanId" resultType="java.lang.Long">
+        SELECT id FROM followup_plan
+        WHERE patient_id = #{patientId} AND disease_id = #{diseaseId} AND plan_year = #{planYear}
+        LIMIT 1
+    </select>
+
+    <select id="countChangesByPlan" resultType="int">
+        SELECT COUNT(1) FROM followup_plan_change WHERE plan_id = #{planId}
+    </select>
+
 </mapper>

@@ -9,6 +9,7 @@ import com.med.module.adherence.mapper.MedicationAdherenceMapper;
 import com.med.module.adherence.vo.AdherenceAnalyzeVO;
 import com.med.module.adherence.vo.AdherenceCalcVO;
 import com.med.module.adherence.vo.AdherenceRecordVO;
+import com.med.security.PatientScopeGuard;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -32,13 +33,17 @@ public class MedicationAdherenceService {
     private static final Set<String> LEVELS = Set.of("规律", "间断", "不服药");
 
     private final MedicationAdherenceMapper adherenceMapper;
+    private final PatientScopeGuard scopeGuard;
 
-    public MedicationAdherenceService(MedicationAdherenceMapper adherenceMapper) {
+    public MedicationAdherenceService(MedicationAdherenceMapper adherenceMapper,
+                                      PatientScopeGuard scopeGuard) {
         this.adherenceMapper = adherenceMapper;
+        this.scopeGuard = scopeGuard;
     }
 
     /** 提交随访依从性记录：计算等级、落库并回写用药登记 */
     public AdherenceRecordVO create(AdherenceRecordRequest req) {
+        scopeGuard.assertAccessible(adherenceMapper.findPatientIdByMedication(req.getMedicationId()));
         if (adherenceMapper.countMedicationOfActivePatient(req.getMedicationId()) == 0) {
             throw new BizException(ResultCode.NOT_FOUND.code(), "用药方案不存在或患者已不在管，无法记录依从性");
         }
@@ -60,6 +65,7 @@ public class MedicationAdherenceService {
 
     /** 计算预览：取近 30 天提醒确认数据，与随访输入一起按规则算出等级与依据 */
     public AdherenceCalcVO calcPreview(Long medicationId, Integer missedCount, Boolean stopFlag) {
+        scopeGuard.assertAccessible(adherenceMapper.findPatientIdByMedication(medicationId));
         AdherenceCalcVO vo = adherenceMapper.findMedicationInfo(medicationId);
         if (vo == null) {
             throw new BizException(ResultCode.NOT_FOUND.code(), "用药方案不存在");
@@ -85,15 +91,20 @@ public class MedicationAdherenceService {
         }
         int safeSize = Math.min(Math.max(size, 1), 100);
         int safePage = Math.max(page, 1);
+        if (patientId != null) {
+            scopeGuard.assertAccessible(patientId);
+        }
+        String team = scopeGuard.teamFilter();
         List<AdherenceRecordVO> list = adherenceMapper.selectPage(
-                patientId, medicationId, keyword, level, startDate, endDate,
+                patientId, medicationId, keyword, level, startDate, endDate, team,
                 (safePage - 1) * safeSize, safeSize);
-        long total = adherenceMapper.countPage(patientId, medicationId, keyword, level, startDate, endDate);
+        long total = adherenceMapper.countPage(patientId, medicationId, keyword, level, startDate, endDate, team);
         return PageResult.of(total, safePage, safeSize, list);
     }
 
     /** 依从性分析（F5-04）：规则引擎归纳原因并给出沟通建议，智能建议仅供参考 */
     public AdherenceAnalyzeVO analyze(Long patientId) {
+        scopeGuard.assertAccessible(patientId);
         AdherenceAnalyzeVO vo = adherenceMapper.findPatientBrief(patientId);
         if (vo == null) {
             throw new BizException(ResultCode.NOT_FOUND.code(), "患者不存在");

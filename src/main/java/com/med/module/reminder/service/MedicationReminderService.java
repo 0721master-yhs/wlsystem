@@ -13,6 +13,7 @@ import com.med.module.reminder.vo.MedicationReminderVO;
 import com.med.module.reminder.vo.FollowupVO;
 import com.med.module.reminder.vo.ReminderRecordVO;
 import com.med.module.reminder.vo.ReminderSummaryVO;
+import com.med.security.PatientScopeGuard;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -34,14 +35,18 @@ public class MedicationReminderService {
     private static final Set<String> STATUSES = Set.of("启用", "停用");
 
     private final MedicationReminderMapper reminderMapper;
+    private final PatientScopeGuard scopeGuard;
 
-    public MedicationReminderService(MedicationReminderMapper reminderMapper) {
+    public MedicationReminderService(MedicationReminderMapper reminderMapper,
+                                     PatientScopeGuard scopeGuard) {
         this.reminderMapper = reminderMapper;
+        this.scopeGuard = scopeGuard;
     }
 
     public MedicationReminderVO create(ReminderCreateRequest req) {
         validateRemindType(req.getRemindType());
         validateReceiver(req.getReceiver(), req.getReceiverName());
+        scopeGuard.assertAccessible(reminderMapper.findPatientIdByMedication(req.getMedicationId()));
         if (reminderMapper.countMedicationOfActivePatient(req.getMedicationId()) == 0) {
             throw new BizException(ResultCode.NOT_FOUND.code(), "用药方案不存在或患者已不在管，无法设置提醒");
         }
@@ -66,6 +71,7 @@ public class MedicationReminderService {
         if (existing == null) {
             throw new BizException(ResultCode.NOT_FOUND.code(), "提醒设置不存在");
         }
+        scopeGuard.assertAccessible(existing.getPatientId());
         if (req.getRemindType() != null) {
             validateRemindType(req.getRemindType());
         }
@@ -91,15 +97,22 @@ public class MedicationReminderService {
         }
         int safeSize = Math.min(Math.max(size, 1), 100);
         int safePage = Math.max(page, 1);
+        if (patientId != null) {
+            scopeGuard.assertAccessible(patientId);
+        }
+        String team = scopeGuard.teamFilter();
         List<MedicationReminderVO> list = reminderMapper.selectPage(
-                patientId, keyword, status, (safePage - 1) * safeSize, safeSize);
-        long total = reminderMapper.countPage(patientId, keyword, status);
+                patientId, keyword, status, team, (safePage - 1) * safeSize, safeSize);
+        long total = reminderMapper.countPage(patientId, keyword, status, team);
         return PageResult.of(total, safePage, safeSize, list);
     }
 
     /** 模拟发送：为当日生成一条未确认记录（重复发送幂等返回已有记录） */
     public ReminderRecordVO send(Long id) {
         MedicationReminderVO reminder = reminderMapper.findById(id);
+        if (reminder != null) {
+            scopeGuard.assertAccessible(reminder.getPatientId());
+        }
         if (reminder == null) {
             throw new BizException(ResultCode.NOT_FOUND.code(), "提醒设置不存在");
         }
@@ -147,28 +160,34 @@ public class MedicationReminderService {
         }
         int safeSize = Math.min(Math.max(size, 1), 100);
         int safePage = Math.max(page, 1);
+        if (patientId != null) {
+            scopeGuard.assertAccessible(patientId);
+        }
+        String team = scopeGuard.teamFilter();
         List<ReminderRecordVO> list = reminderMapper.selectRecordPage(
-                patientId, keyword, confirmStatus, startDate, endDate, (safePage - 1) * safeSize, safeSize);
-        long total = reminderMapper.countRecordPage(patientId, keyword, confirmStatus, startDate, endDate);
+                patientId, keyword, confirmStatus, startDate, endDate, team,
+                (safePage - 1) * safeSize, safeSize);
+        long total = reminderMapper.countRecordPage(patientId, keyword, confirmStatus, startDate, endDate, team);
         return PageResult.of(total, safePage, safeSize, list);
     }
 
     public ReminderSummaryVO summary() {
         ReminderSummaryVO vo = new ReminderSummaryVO();
-        long todayTotal = reminderMapper.countTodayTotal();
-        long todayConfirmed = reminderMapper.countTodayConfirmed();
+        String team = scopeGuard.teamFilter();
+        long todayTotal = reminderMapper.countTodayTotal(team);
+        long todayConfirmed = reminderMapper.countTodayConfirmed(team);
         vo.setTodayTotal(todayTotal);
         vo.setTodayConfirmed(todayConfirmed);
         vo.setTodayUnconfirmed(todayTotal - todayConfirmed);
-        long total30d = reminderMapper.countLast30dTotal();
-        long confirmed30d = reminderMapper.countLast30dConfirmed();
+        long total30d = reminderMapper.countLast30dTotal(team);
+        long confirmed30d = reminderMapper.countLast30dConfirmed(team);
         vo.setConfirmRate30d(total30d == 0 ? 0 : (int) Math.round(confirmed30d * 100.0 / total30d));
         return vo;
     }
 
     /** 漏服跟进名单（F5-05）：最近 3 次提醒全部未确认的在管患者，生成护士待办 */
     public List<FollowupVO> followupList() {
-        return reminderMapper.selectFollowupList();
+        return reminderMapper.selectFollowupList(scopeGuard.teamFilter());
     }
 
     private void validateRemindType(String remindType) {

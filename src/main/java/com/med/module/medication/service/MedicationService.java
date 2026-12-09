@@ -9,6 +9,7 @@ import com.med.module.medication.entity.Medication;
 import com.med.module.medication.mapper.MedicationMapper;
 import com.med.module.medication.vo.MedicationVO;
 import com.med.module.medication.vo.PatientOptionVO;
+import com.med.security.PatientScopeGuard;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
@@ -26,12 +27,15 @@ public class MedicationService {
     private static final Set<String> ADHERENCE_LEVELS = Set.of("规律", "间断", "不服药");
 
     private final MedicationMapper medicationMapper;
+    private final PatientScopeGuard scopeGuard;
 
-    public MedicationService(MedicationMapper medicationMapper) {
+    public MedicationService(MedicationMapper medicationMapper, PatientScopeGuard scopeGuard) {
         this.medicationMapper = medicationMapper;
+        this.scopeGuard = scopeGuard;
     }
 
     public MedicationVO create(MedicationCreateRequest req) {
+        scopeGuard.assertAccessible(req.getPatientId());
         if (medicationMapper.countActivePatient(req.getPatientId()) == 0) {
             throw new BizException(ResultCode.NOT_FOUND.code(), "患者不存在或不在管，无法登记用药");
         }
@@ -58,6 +62,7 @@ public class MedicationService {
         if (existing == null) {
             throw new BizException(ResultCode.NOT_FOUND.code(), "用药记录不存在");
         }
+        scopeGuard.assertAccessible(existing.getPatientId());
         validateDates(existing.getStartDate(), req.getEndDate());
         if (StringUtils.hasText(req.getAdherenceLevel())
                 && !ADHERENCE_LEVELS.contains(req.getAdherenceLevel())) {
@@ -74,14 +79,18 @@ public class MedicationService {
         }
         int safeSize = Math.min(Math.max(size, 1), 100);
         int safePage = Math.max(page, 1);
+        String team = scopeGuard.teamFilter();
+        if (patientId != null) {
+            scopeGuard.assertAccessible(patientId);
+        }
         List<MedicationVO> list = medicationMapper.selectPage(
-                patientId, keyword, adherence, (safePage - 1) * safeSize, safeSize);
-        long total = medicationMapper.countPage(patientId, keyword, adherence);
+                patientId, keyword, adherence, team, (safePage - 1) * safeSize, safeSize);
+        long total = medicationMapper.countPage(patientId, keyword, adherence, team);
         return PageResult.of(total, safePage, safeSize, list);
     }
 
     public List<PatientOptionVO> patientOptions(String keyword) {
-        return medicationMapper.selectPatientOptions(keyword);
+        return medicationMapper.selectPatientOptions(keyword, scopeGuard.teamFilter());
     }
 
     private void validateDates(LocalDate startDate, LocalDate endDate) {

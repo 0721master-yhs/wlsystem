@@ -37,6 +37,10 @@ public interface MedicationReminderMapper {
             + "r.remind_type AS remindType, r.receiver, "
             + "rec.confirm_status AS confirmStatus, rec.confirm_time AS confirmTime, rec.confirm_by AS confirmBy";
 
+    /** 按用药方案取所属患者ID（写入前做数据范围校验用） */
+    @Select("SELECT patient_id FROM medication WHERE id = #{medicationId}")
+    Long findPatientIdByMedication(@Param("medicationId") Long medicationId);
+
     /** patient_id 从用药记录带出，避免请求方可传错患者 */
     @Insert("INSERT INTO medication_reminder(medication_id, patient_id, remind_time, remind_type, "
             + "receiver, receiver_name, receiver_phone, status) "
@@ -76,11 +80,15 @@ public interface MedicationReminderMapper {
             + " AND (p.name LIKE CONCAT('%', #{keyword}, '%') OR p.patient_no LIKE CONCAT('%', #{keyword}, '%') OR m.drug_name LIKE CONCAT('%', #{keyword}, '%'))"
             + "</if>"
             + "<if test='status != null and status != \"\"'> AND r.status = #{status}</if>"
++ "<if test='teamName != null and teamName != \"\"'>"
+            + " AND EXISTS (SELECT 1 FROM patient tp JOIN doctor td ON td.id = tp.doctor_id"
+            + " WHERE tp.id = r.patient_id AND td.team_name = #{teamName})"
+            + "</if>"
             + "</where>"
             + " ORDER BY p.id, r.remind_time, r.id LIMIT #{size} OFFSET #{offset}"
             + "</script>")
     List<MedicationReminderVO> selectPage(@Param("patientId") Long patientId, @Param("keyword") String keyword,
-                                          @Param("status") String status,
+                                          @Param("status") String status, @Param("teamName") String teamName,
                                           @Param("offset") int offset, @Param("size") int size);
 
     @Select("<script>"
@@ -93,10 +101,14 @@ public interface MedicationReminderMapper {
             + " AND (p.name LIKE CONCAT('%', #{keyword}, '%') OR p.patient_no LIKE CONCAT('%', #{keyword}, '%') OR m.drug_name LIKE CONCAT('%', #{keyword}, '%'))"
             + "</if>"
             + "<if test='status != null and status != \"\"'> AND r.status = #{status}</if>"
++ "<if test='teamName != null and teamName != \"\"'>"
+            + " AND EXISTS (SELECT 1 FROM patient tp JOIN doctor td ON td.id = tp.doctor_id"
+            + " WHERE tp.id = r.patient_id AND td.team_name = #{teamName})"
+            + "</if>"
             + "</where>"
             + "</script>")
     long countPage(@Param("patientId") Long patientId, @Param("keyword") String keyword,
-                   @Param("status") String status);
+                   @Param("status") String status, @Param("teamName") String teamName);
 
     /** 同一用药方案下同一时间点是否已设置提醒 */
     @Select("SELECT COUNT(1) FROM medication_reminder "
@@ -146,13 +158,17 @@ public interface MedicationReminderMapper {
             + "<if test='confirmStatus != null and confirmStatus != \"\"'> AND rec.confirm_status = #{confirmStatus}</if>"
             + "<if test='startDate != null'> AND rec.remind_date &gt;= #{startDate}</if>"
             + "<if test='endDate != null'> AND rec.remind_date &lt;= #{endDate}</if>"
+            + "<if test='teamName != null and teamName != \"\"'>"
+            + " AND EXISTS (SELECT 1 FROM patient tp JOIN doctor td ON td.id = tp.doctor_id"
+            + " WHERE tp.id = rec.patient_id AND td.team_name = #{teamName})"
+            + "</if>"
             + "</where>"
             + " ORDER BY rec.remind_date DESC, rec.remind_time DESC, rec.id DESC LIMIT #{size} OFFSET #{offset}"
             + "</script>")
     List<ReminderRecordVO> selectRecordPage(@Param("patientId") Long patientId, @Param("keyword") String keyword,
                                             @Param("confirmStatus") String confirmStatus,
                                             @Param("startDate") LocalDate startDate,
-                                            @Param("endDate") LocalDate endDate,
+                                            @Param("endDate") LocalDate endDate, @Param("teamName") String teamName,
                                             @Param("offset") int offset, @Param("size") int size);
 
     @Select("<script>"
@@ -167,26 +183,48 @@ public interface MedicationReminderMapper {
             + "<if test='confirmStatus != null and confirmStatus != \"\"'> AND rec.confirm_status = #{confirmStatus}</if>"
             + "<if test='startDate != null'> AND rec.remind_date &gt;= #{startDate}</if>"
             + "<if test='endDate != null'> AND rec.remind_date &lt;= #{endDate}</if>"
+            + "<if test='teamName != null and teamName != \"\"'>"
+            + " AND EXISTS (SELECT 1 FROM patient tp JOIN doctor td ON td.id = tp.doctor_id"
+            + " WHERE tp.id = rec.patient_id AND td.team_name = #{teamName})"
+            + "</if>"
             + "</where>"
             + "</script>")
     long countRecordPage(@Param("patientId") Long patientId, @Param("keyword") String keyword,
                          @Param("confirmStatus") String confirmStatus,
                          @Param("startDate") LocalDate startDate,
-                         @Param("endDate") LocalDate endDate);
+                         @Param("endDate") LocalDate endDate, @Param("teamName") String teamName);
 
-    @Select("SELECT COUNT(1) FROM medication_reminder_record WHERE remind_date = CURDATE()")
-    long countTodayTotal();
+    @Select("<script>SELECT COUNT(1) FROM medication_reminder_record rec"
+            + " WHERE rec.remind_date = CURDATE()"
+            + "<if test='teamName != null and teamName != \"\"'>"
+            + " AND EXISTS (SELECT 1 FROM patient tp JOIN doctor td ON td.id = tp.doctor_id"
+            + " WHERE tp.id = rec.patient_id AND td.team_name = #{teamName})</if>"
+            + "</script>")
+    long countTodayTotal(@Param("teamName") String teamName);
 
-    @Select("SELECT COUNT(1) FROM medication_reminder_record WHERE remind_date = CURDATE() AND confirm_status = '已确认'")
-    long countTodayConfirmed();
+    @Select("<script>SELECT COUNT(1) FROM medication_reminder_record rec"
+            + " WHERE rec.remind_date = CURDATE() AND rec.confirm_status = '已确认'"
+            + "<if test='teamName != null and teamName != \"\"'>"
+            + " AND EXISTS (SELECT 1 FROM patient tp JOIN doctor td ON td.id = tp.doctor_id"
+            + " WHERE tp.id = rec.patient_id AND td.team_name = #{teamName})</if>"
+            + "</script>")
+    long countTodayConfirmed(@Param("teamName") String teamName);
 
-    @Select("SELECT COUNT(1) FROM medication_reminder_record "
-            + "WHERE remind_date >= DATE_SUB(CURDATE(), INTERVAL 29 DAY)")
-    long countLast30dTotal();
+    @Select("<script>SELECT COUNT(1) FROM medication_reminder_record rec "
+            + "WHERE rec.remind_date >= DATE_SUB(CURDATE(), INTERVAL 29 DAY)"
+            + "<if test='teamName != null and teamName != \"\"'>"
+            + " AND EXISTS (SELECT 1 FROM patient tp JOIN doctor td ON td.id = tp.doctor_id"
+            + " WHERE tp.id = rec.patient_id AND td.team_name = #{teamName})</if>"
+            + "</script>")
+    long countLast30dTotal(@Param("teamName") String teamName);
 
-    @Select("SELECT COUNT(1) FROM medication_reminder_record "
-            + "WHERE remind_date >= DATE_SUB(CURDATE(), INTERVAL 29 DAY) AND confirm_status = '已确认'")
-    long countLast30dConfirmed();
+    @Select("<script>SELECT COUNT(1) FROM medication_reminder_record rec "
+            + "WHERE rec.remind_date >= DATE_SUB(CURDATE(), INTERVAL 29 DAY) AND rec.confirm_status = '已确认'"
+            + "<if test='teamName != null and teamName != \"\"'>"
+            + " AND EXISTS (SELECT 1 FROM patient tp JOIN doctor td ON td.id = tp.doctor_id"
+            + " WHERE tp.id = rec.patient_id AND td.team_name = #{teamName})</if>"
+            + "</script>")
+    long countLast30dConfirmed(@Param("teamName") String teamName);
 
     /**
      * 漏服跟进名单（F5-05）：每个患者最近 3 条发送记录全部未确认即进入名单，
@@ -208,10 +246,11 @@ public interface MedicationReminderMapper {
             + "  HAVING SUM(rec.confirm_status = '已确认') = 0"
             + ") t "
             + "JOIN patient p ON p.id = t.patient_id AND p.status = '在管' "
+            + "AND (#{teamName} IS NULL OR EXISTS (SELECT 1 FROM doctor td WHERE td.id = p.doctor_id AND td.team_name = #{teamName})) "
             + "LEFT JOIN medication_reminder r ON r.id = ("
             + "  SELECT r2.id FROM medication_reminder r2 "
             + "  WHERE r2.patient_id = t.patient_id AND r2.status = '启用' "
             + "  ORDER BY r2.remind_time LIMIT 1) "
             + "ORDER BY t.unconfirmed_count DESC, t.last_date DESC")
-    List<FollowupVO> selectFollowupList();
+    List<FollowupVO> selectFollowupList(@Param("teamName") String teamName);
 }

@@ -8,8 +8,8 @@ import com.med.module.patient.dto.PatientQuery;
 import com.med.module.patient.service.PatientService;
 import com.med.module.patient.vo.PatientDiseaseVO;
 import com.med.module.patient.vo.PatientVO;
-import com.med.security.LoginUser;
-import com.med.security.UserContext;
+import com.med.security.AuditOp;
+import com.med.security.RequirePerm;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -38,14 +38,10 @@ public class PatientController {
     }
 
     @Operation(summary = "分页查询患者档案",
-            description = "支持按姓名/档案号关键字、风险分层、状态、签约医生筛选；page 从 1 开始，size 最大 100")
+            description = "支持按姓名/档案号关键字、风险分层、状态、签约医生筛选；page 从 1 开始，size 最大 100。"
+                    + "数据范围由后端强制：管理员/公卫可见全部，医生与护士仅本团队")
     @GetMapping
     public ApiResponse<PageResult<PatientVO>> page(PatientQuery query) {
-        // 非管理员只能看到本团队的档案（F1-05 数据范围）；管理员可看全部
-        LoginUser user = UserContext.require();
-        if (!"ADMIN".equalsIgnoreCase(user.role())) {
-            query.setTeamName(user.team());
-        }
         return ApiResponse.ok(patientService.page(query));
     }
 
@@ -57,6 +53,8 @@ public class PatientController {
 
     @Operation(summary = "新建患者档案（F1-01）",
             description = "档案号由系统按 PT-年份-序号 生成；可同时登记多个病种（diseaseIds）")
+    @RequirePerm("patient:edit")
+    @AuditOp(module = "档案", action = "新增档案", bizType = "患者")
     @PostMapping
     public ApiResponse<PatientVO> create(@Valid @RequestBody CreatePatientRequest req) {
         return ApiResponse.ok(patientService.create(req));
@@ -69,6 +67,8 @@ public class PatientController {
     }
 
     @Operation(summary = "登记病种（F1-02）", description = "同一病种重复登记会被拦截；返回登记后的完整病种列表")
+    @RequirePerm("patient:edit")
+    @AuditOp(module = "档案", action = "登记病种", bizType = "患者")
     @PostMapping("/{id}/diseases")
     public ApiResponse<List<PatientDiseaseVO>> addDisease(@PathVariable Long id,
                                                           @Valid @RequestBody AddPatientDiseaseRequest req) {
@@ -76,6 +76,8 @@ public class PatientController {
     }
 
     @Operation(summary = "取消病种登记（F1-02）")
+    @RequirePerm("patient:edit")
+    @AuditOp(module = "档案", action = "取消病种", bizType = "患者")
     @DeleteMapping("/{id}/diseases/{diseaseId}")
     public ApiResponse<List<PatientDiseaseVO>> removeDisease(@PathVariable Long id,
                                                              @PathVariable Long diseaseId) {
