@@ -10,6 +10,7 @@ import com.med.module.edu.mapper.EduAiDraftMapper;
 import com.med.module.edu.mapper.EduMaterialMapper;
 import com.med.module.edu.vo.AiApproveVO;
 import com.med.module.edu.vo.AiGenerateVO;
+import com.med.module.ai.service.AiAssistService;
 import com.med.module.patient.mapper.PatientMapper;
 import com.med.module.patient.vo.PatientDiseaseVO;
 import com.med.module.patient.vo.PatientVO;
@@ -48,15 +49,18 @@ public class EduAiGenerateService {
     private final EduMaterialMapper materialMapper;
     private final PatientMapper patientMapper;
     private final AiGenerateMockTemplates mockTemplates;
+    private final AiAssistService aiAssistService;
 
     public EduAiGenerateService(EduAiDraftMapper aiDraftMapper,
                                 EduMaterialMapper materialMapper,
                                 PatientMapper patientMapper,
-                                AiGenerateMockTemplates mockTemplates) {
+                                AiGenerateMockTemplates mockTemplates,
+                                         AiAssistService aiAssistService) {
         this.aiDraftMapper = aiDraftMapper;
         this.materialMapper = materialMapper;
         this.patientMapper = patientMapper;
         this.mockTemplates = mockTemplates;
+        this.aiAssistService = aiAssistService;
     }
 
     /** 生成个性化宣教（契约 §1.1）：结果一律落草稿 */
@@ -66,7 +70,10 @@ public class EduAiGenerateService {
         if (patient == null) {
             throw new BizException(ResultCode.NOT_FOUND.code(), "患者档案不存在");
         }
-        String content = mockTemplates.content(req.getDifficulty(), patient.getName());
+        long start = System.currentTimeMillis();
+        String maskedName = aiAssistService.mask("患者：" + patient.getName());
+        String content = aiAssistService.guard(
+                mockTemplates.content(req.getDifficulty(), maskedName.replace("患者：", "")));
 
         EduAiDraft draft = new EduAiDraft();
         draft.setPatientId(req.getPatientId());
@@ -75,6 +82,20 @@ public class EduAiGenerateService {
         draft.setStatus(STATUS_DRAFT);
         draft.setCreatorId(UserContext.require().id());
         aiDraftMapper.insertDraft(draft);
+
+        java.util.Map<String, String> digestVars = new java.util.LinkedHashMap<>();
+        digestVars.put("patientId", String.valueOf(req.getPatientId()));
+        digestVars.put("difficulty", String.valueOf(req.getDifficulty()));
+        digestVars.put("scene", "eduGenerate");
+        aiAssistService.record(
+                "eduGenerate",
+                req.getPatientId(),
+                aiAssistService.digest(digestVars),
+                content,
+                "依据：患者档案 + 阅读难度模板",
+                System.currentTimeMillis() - start,
+                "OK",
+                null);
 
         AiGenerateVO vo = new AiGenerateVO();
         vo.setAiGenId(draft.getId());

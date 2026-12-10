@@ -468,6 +468,21 @@ Check "task list after generate" ($tl2.Body.code -eq 0) "code=$($tl2.Body.code)"
 $tgCross = Post-Json "$BaseUrl/api/followup/tasks/generate?days=30" "" $crossAuth
 Check "cross-team generate sees no foreign plans" ($tgCross.Body.data.scanned -eq 0) "scanned=$($tgCross.Body.data.scanned)"
 
+Write-Host "`n=== 18. ai assist (AI 能力底座) ==="
+# 先造一条指标，保证趋势解读有数据
+$aiMetric = Post-Json "$BaseUrl/api/metrics" (@{ patientId = 1; diseaseId = 1; metricType = "血压"; value = 148; value2 = 94; unit = "mmHg"; measureDate = (Get-Date).ToString("yyyy-MM-dd") } | ConvertTo-Json -Compress) $auth
+Check "create metric for ai test" ($aiMetric.Body.code -eq 0) "code=$($aiMetric.Body.code)"
+
+$aiTrend = Post-Json "$BaseUrl/api/ai/trend-explain" (@{ patientId = 1; diseaseId = 1 } | ConvertTo-Json -Compress) $auth
+Check "trend explain ok" ($aiTrend.Body.code -eq 0) "code=$($aiTrend.Body.code)"
+Check "trend explain records ai_record" ($aiTrend.Body.data.recordId -gt 0) "recordId=$($aiTrend.Body.data.recordId)"
+Check "trend explain keeps warning" ($aiTrend.Body.data.warning -like "*仅供参考*") "warning=$($aiTrend.Body.data.warning)"
+
+$aiEdu = Post-Json "$BaseUrl/api/edu/ai-generate" (@{ patientId = 1; difficulty = "BASIC" } | ConvertTo-Json -Compress) $auth
+Check "edu ai-generate ok" ($aiEdu.Body.code -eq 0) "code=$($aiEdu.Body.code)"
+Check "edu content has disclaimer" ($aiEdu.Body.data.content -like "*仅供参考*") "tail=$($aiEdu.Body.data.content.Substring([Math]::Max(0, $aiEdu.Body.data.content.Length - 30)))"
+Check "edu content masks patient name" ($aiEdu.Body.data.content -match "\*\*") "head=$($aiEdu.Body.data.content.Substring(0, [Math]::Min(30, $aiEdu.Body.data.content.Length)))"
+
 Write-Host ""
 Write-Host ("RESULT: " + $script:passCount + " passed, " + $script:failCount + " failed") -ForegroundColor Yellow
 if ($script:failCount -gt 0) { exit 1 } else { exit 0 }
