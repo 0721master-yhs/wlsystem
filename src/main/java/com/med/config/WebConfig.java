@@ -23,7 +23,7 @@ public class WebConfig implements WebMvcConfigurer {
     public WebConfig(JwtInterceptor jwtInterceptor,
                      PermissionInterceptor permissionInterceptor,
                      AuditInterceptor auditInterceptor,
-                     @Value("${app.cors.allowed-origins:http://localhost:5173}") String origins) {
+                     @Value("${app.cors.allowed-origins:http://localhost:5173,http://127.0.0.1:5173}") String origins) {
         this.jwtInterceptor = jwtInterceptor;
         this.permissionInterceptor = permissionInterceptor;
         this.auditInterceptor = auditInterceptor;
