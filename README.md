@@ -131,6 +131,32 @@ DELETE pd FROM patient_disease pd JOIN patient p ON p.id = pd.patient_id
 DELETE FROM patient WHERE name LIKE '冒烟测试%';
 ```
 
+## 数据库升级（已有库）
+
+`docker/mysql/init/01-schema.sql` 只对**新建库**生效：`CREATE TABLE IF NOT EXISTS` 不会给已存在的表追加新列，
+因此后续功能新增的列需要执行增量脚本，否则接口会出现 `Unknown column ...` 的 500。
+
+| 脚本 | 用途 |
+|---|---|
+| `sql/alter_2026-12-09.sql` | 补齐 F2/F6 新增列（`health_metric` 3 列、`alert` 5 列），可重复执行 |
+
+```bash
+# 已有库升级（一次即可，脚本幂等）
+mysql -h127.0.0.1 -P3306 -uroot -p med_cdm < sql/alter_2026-12-09.sql
+```
+
+> 约定：以后每次改表结构，除更新 `01-schema.sql` 外，**必须**同时提供 `sql/alter_<日期>.sql`，
+> 并在本节登记，保证老环境可平滑升级。
+
+## 发布基线与 tag
+
+| tag | 说明 |
+|---|---|
+| `v1.0.0` | 结项前稳定版基线：`main` 分支快照，功能 35 项 + 公共基础，冒烟 147 条全过 |
+
+打 tag 规则：只在 `main` 上打；tag 名与《配置管理计划书》一致（`v主版本.次版本.修订号`）；
+发布前需确认 `main` 与 `dev` 的 git tree 一致、冒烟通过。
+
 ## 常见问题
 
 - **启动报 `Communications link failure`**：MySQL 未起或端口被占用，先 `docker compose ps` 看状态。
