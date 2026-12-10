@@ -51,7 +51,7 @@ app:
     secret: ${JWT_SECRET:med-cdm-local-dev-secret-key-please-change-in-prod-2026}
     expire-seconds: ${JWT_EXPIRE:7200}
   cors:
-    allowed-origins: ${CORS_ORIGINS:http://localhost:5173}
+    allowed-origins: ${CORS_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
   upload:
     dir: ${UPLOAD_DIR:./uploads}
 
