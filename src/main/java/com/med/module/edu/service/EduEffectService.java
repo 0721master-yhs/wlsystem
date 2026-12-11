@@ -2,12 +2,16 @@ package com.med.module.edu.service;
 
 import com.med.common.BizException;
 import com.med.common.ResultCode;
+import com.med.module.edu.mapper.EduEffectMapper;
 import com.med.module.edu.mapper.EduMaterialMapper;
 import com.med.module.edu.mapper.EduPushMapper;
 import com.med.module.edu.vo.EduEffectVO;
 import com.med.module.edu.vo.MaterialVO;
+import com.med.module.metric.entity.HealthMetric;
+import com.med.module.metric.service.MetricStats;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.YearMonth;
 import java.time.format.DateTimeFormatter;
@@ -18,11 +22,13 @@ import java.time.format.DateTimeFormatter;
  * 口径（TC-F7-05）：
  *   以该资料「最早一次推送时间」所在月为锚点 M：
  *     推送前区间 = [M-3, M-1]，推送后区间 = [M, M+2]，前后各 3 个自然月；
- *   达标率 = 区间内适用病种在管患者的指标达标率；
+ *   达标率 = 区间内，资料适用病种的在管患者的指标测量记录中，
+ *   达标记录的占比（按 F2 统一口径 MetricRules.isControlled 判定，血压双值同判），
+ *   由 MetricStats.of() 计算（MetricStats 为 F2 趋势页 / 季度对比 / AI 解读共用的同一套口径）；
+ *   样本数 = 区间内测量记录条数；区间内无测量记录时达标率为 null（前端显示 —）；
  *   输出前后达标率与差值（百分点），区间由前端写入图注。
  *
- * 数据源：唐鑫的指标接口（F2）未就绪，达标率当前取 EduEffectMockData 静态演示值（source=MOCK）；
- * 区间计算与差值逻辑为真实实现，接口就绪后仅替换达标率取数（见 EduEffectMockData 类注释）。
+ * 数据源：health_metric 真实指标数据（唐鑫 F2 MetricController 已上线），source = REAL。
  */
 @Service
 public class EduEffectService {
@@ -30,12 +36,18 @@ public class EduEffectService {
     private static final DateTimeFormatter DAY_FMT = DateTimeFormatter.ofPattern("yyyy-MM-dd");
     private static final DateTimeFormatter MONTH_FMT = DateTimeFormatter.ofPattern("yyyy-MM");
 
+    /** VO.source 取值：真实指标数据 */
+    public static final String SOURCE_REAL = "REAL";
+
     private final EduPushMapper pushMapper;
     private final EduMaterialMapper materialMapper;
+    private final EduEffectMapper effectMapper;
 
-    public EduEffectService(EduPushMapper pushMapper, EduMaterialMapper materialMapper) {
+    public EduEffectService(EduPushMapper pushMapper, EduMaterialMapper materialMapper,
+                            EduEffectMapper effectMapper) {
         this.pushMapper = pushMapper;
         this.materialMapper = materialMapper;
+        this.effectMapper = effectMapper;
     }
 
     /** 评估单篇资料的宣教效果 */
@@ -58,26 +70,30 @@ public class EduEffectService {
 
         // 区间：锚点月 M，前 [M-3, M-1]，后 [M, M+2]
         YearMonth m = YearMonth.from(anchor);
-        vo.setBefore(buildPeriod(m.minusMonths(3), m.minusMonths(1)));
-        vo.setAfter(buildPeriod(m, m.plusMonths(2)));
+        vo.setBefore(buildPeriod(material.getDiseaseId(), m.minusMonths(3), m.minusMonths(1)));
+        vo.setAfter(buildPeriod(material.getDiseaseId(), m, m.plusMonths(2)));
 
-        // 达标率：指标接口未就绪，取静态 mock（按 materialId 稳定）
-        EduEffectMockData.MockRates rates = EduEffectMockData.rates(materialId);
-        vo.getBefore().setRate(EduEffectMockData.MockRates.rate(rates.beforeRate()));
-        vo.getBefore().setSample(rates.sample());
-        vo.getAfter().setRate(EduEffectMockData.MockRates.rate(rates.afterRate()));
-        vo.getAfter().setSample(rates.sample());
-
-        // 差值 = 推送后 - 推送前（百分点，一位小数）
-        vo.setDiff(vo.getAfter().getRate().subtract(vo.getBefore().getRate()));
-        vo.setSource(EduEffectMockData.SOURCE_MOCK);
+        // 差值 = 推送后 - 推送前（百分点，一位小数）；任一区间无测量记录时差值为 null
+        if (vo.getBefore().getRate() != null && vo.getAfter().getRate() != null) {
+            vo.setDiff(vo.getAfter().getRate().subtract(vo.getBefore().getRate()));
+        }
+        vo.setSource(SOURCE_REAL);
         return vo;
     }
 
-    private EduEffectVO.Period buildPeriod(YearMonth start, YearMonth end) {
+    /** 按病种 + 测量区间取真实指标记录，复用 F2 的 MetricStats 计算达标率 */
+    private EduEffectVO.Period buildPeriod(Long diseaseId, YearMonth start, YearMonth end) {
         EduEffectVO.Period period = new EduEffectVO.Period();
         period.setStart(start.format(MONTH_FMT));
         period.setEnd(end.format(MONTH_FMT));
+
+        LocalDate from = start.atDay(1);
+        LocalDate to = end.atEndOfMonth();
+        MetricStats stats = MetricStats.of(effectMapper.selectDiseaseMetrics(diseaseId, from, to));
+        if (stats.getCount() > 0) {
+            period.setRate(stats.getControlRate());
+            period.setSample(stats.getCount());
+        }
         return period;
     }
 }

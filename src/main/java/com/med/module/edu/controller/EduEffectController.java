@@ -29,7 +29,7 @@ public class EduEffectController {
 
     @Operation(summary = "宣教效果评估（F7-05）",
             description = "以最早推送时间为锚点，输出推送前后各 3 个月达标率与差值；"
-                    + "达标率当前为静态演示数据（source=MOCK），指标接口就绪后替换为真实计算")
+                    + "达标率取自 health_metric 真实指标数据（口径复用 F2 MetricRules.isControlled），source=REAL")
     @GetMapping
     public ApiResponse<EduEffectVO> effect(@RequestParam Long materialId) {
         return ApiResponse.ok(effectService.evaluate(materialId));
