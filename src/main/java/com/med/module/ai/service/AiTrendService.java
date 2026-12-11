@@ -1,7 +1,5 @@
 package com.med.module.ai.service;
 
-import com.med.module.ai.entity.AiRecord;
-import com.med.module.ai.mapper.AiRecordMapper;
 import com.med.module.ai.vo.AiBasisVO;
 import com.med.module.ai.vo.AiMeasurementsVO;
 import com.med.module.ai.vo.AiSuggestionVO;
@@ -35,13 +33,13 @@ public class AiTrendService {
 
     private final MetricMapper metricMapper;
     private final PatientScope patientScope;
-    private final AiRecordMapper aiRecordMapper;
+    private final AiAssistService aiAssistService;
 
     public AiTrendService(MetricMapper metricMapper, PatientScope patientScope,
-                          AiRecordMapper aiRecordMapper) {
+                          AiAssistService aiAssistService) {
         this.metricMapper = metricMapper;
         this.patientScope = patientScope;
-        this.aiRecordMapper = aiRecordMapper;
+        this.aiAssistService = aiAssistService;
     }
 
     public AiTrendVO explain(Long patientId, Long diseaseId) {
@@ -91,21 +89,23 @@ public class AiTrendService {
         }
 
         long duration = System.currentTimeMillis() - start;
+        vo.setContent(aiAssistService.sanitize(vo.getContent()));
         vo.setDurationMs(duration);
 
-        AiRecord record = new AiRecord();
-        record.setCapability(CAPABILITY);
-        record.setPatientId(patientId);
-        record.setInputDigest("patientId=" + patientId + ";metricType=" + metricType + ";months=6");
-        record.setOutput(vo.getContent());
-        record.setBasis(vo.getBasis().stream().map(AiBasisVO::getLabel)
-                .collect(Collectors.joining("；")));
-        record.setDurationMs(duration);
-        record.setStatus(vo.getStatus());
-        record.setDegradedReason(vo.getDegradedReason());
-        record.setConfirmedBy(null);
-        aiRecordMapper.insert(record);
-        vo.setRecordId(record.getId());
+        java.util.Map<String, String> digestVars = new java.util.LinkedHashMap<>();
+        digestVars.put("patientId", String.valueOf(patientId));
+        digestVars.put("metricType", metricType);
+        digestVars.put("months", "6");
+        Long recordId = aiAssistService.record(
+                CAPABILITY,
+                patientId,
+                aiAssistService.digest(digestVars),
+                aiAssistService.sanitize(vo.getContent()),
+                vo.getBasis().stream().map(AiBasisVO::getLabel).collect(Collectors.joining("；")),
+                duration,
+                vo.getStatus(),
+                vo.getDegradedReason());
+        vo.setRecordId(recordId);
         return vo;
     }
 

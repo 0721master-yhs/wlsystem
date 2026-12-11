@@ -508,3 +508,23 @@ CREATE TABLE IF NOT EXISTS edu_push_record (
   KEY idx_push_material (material_id, push_id),
   KEY idx_push_patient (patient_id, status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='宣教推送记录表（F7-03 + F7-04）';
+
+
+-- ---------------------------------------------------------------
+-- 以下表原只存在于 sql/*.sql（增量脚本），补进主 schema，
+-- 保证新环境按《开发环境搭建手册》建库后功能完整。
+-- ---------------------------------------------------------------
+
+CREATE TABLE IF NOT EXISTS edu_ai_draft (
+  id          BIGINT      NOT NULL AUTO_INCREMENT COMMENT 'AI 生成记录ID（aiGenId）',
+  patient_id  BIGINT      NOT NULL COMMENT '患者ID（patient.id）',
+  difficulty  VARCHAR(10) NOT NULL COMMENT '阅读难度：BASIC 基础 / ADVANCED 进阶',
+  content     TEXT        DEFAULT NULL COMMENT '生成内容（含智能生成标注行，≤300 字）',
+  status      VARCHAR(10) NOT NULL DEFAULT 'DRAFT' COMMENT '状态：DRAFT 草稿 / APPROVED 已审核推送',
+  material_id BIGINT      DEFAULT NULL COMMENT '审核通过后生成的资料ID（edu_material.id）',
+  record_id   BIGINT      DEFAULT NULL COMMENT '审核通过后的推送记录ID（edu_push_record.id）',
+  creator_id  BIGINT      NOT NULL COMMENT '操作人（sys_user.id）',
+  created_at  DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '生成时间',
+  PRIMARY KEY (id),
+  KEY idx_ai_patient (patient_id, status)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COMMENT='AI 宣教生成草稿表（F7-02）';
