@@ -8,6 +8,8 @@ import com.med.module.followup.mapper.FollowupTaskMapper;
 import com.med.module.followup.vo.RecordReviewVO;
 import com.med.module.followup.vo.TaskSummaryVO;
 import com.med.module.followup.vo.TaskVO;
+import com.med.security.DataScope;
+import com.med.security.DataScopes;
 import com.med.security.LoginUser;
 import com.med.security.UserContext;
 import org.springframework.stereotype.Service;
@@ -38,8 +40,8 @@ public class FollowupTaskService {
     }
 
     public PageResult<TaskVO> tasks(LocalDate date, String status, Boolean overdue,
-                                    String riskLevel, String way, Long executorId, String keyword,
-                                    Integer page, Integer size) {
+                                    String riskLevel, String way, Long executorId, Boolean mine,
+                                    String keyword, Integer page, Integer size) {
         if (StringUtils.hasText(status) && !STATUSES.contains(status)) {
             throw new com.med.common.BizException(com.med.common.ResultCode.PARAM_ERROR.code(), "任务状态筛选值不合法");
         }
@@ -48,27 +50,38 @@ public class FollowupTaskService {
         }
         LoginUser user = UserContext.require();
         String team = LEVEL_ADMIN.equalsIgnoreCase(user.role()) ? null : user.team();
+        Long executor = resolveExecutor(mine, user, executorId);
         int p = page == null || page < 1 ? 1 : page;
         int s = size == null || size < 1 ? 10 : Math.min(size, 100);
         List<TaskVO> list = taskMapper.selectTaskPage(
                 team, date, trimToNull(status), overdue, trimToNull(riskLevel),
-                trimToNull(way), executorId, trimToNull(keyword), (p - 1) * s, s);
+                trimToNull(way), executor, trimToNull(keyword), (p - 1) * s, s);
         long total = taskMapper.countTaskPage(
                 team, date, trimToNull(status), overdue, trimToNull(riskLevel),
-                trimToNull(way), executorId, trimToNull(keyword));
+                trimToNull(way), executor, trimToNull(keyword));
         return PageResult.of(total, p, s, list);
     }
 
-    public TaskSummaryVO summary() {
+    public TaskSummaryVO summary(Boolean mine) {
         LoginUser user = UserContext.require();
         String team = LEVEL_ADMIN.equalsIgnoreCase(user.role()) ? null : user.team();
+        Long executor = resolveExecutor(mine, user, null);
         TaskSummaryVO vo = new TaskSummaryVO();
-        vo.setPending(taskMapper.countPending(team));
-        vo.setTodayDue(taskMapper.countTodayDue(team));
-        vo.setOverdue(taskMapper.countOverdue(team));
-        vo.setFinishedThisMonth(taskMapper.countFinishedThisMonth(team));
+        vo.setPending(taskMapper.countPending(team, executor));
+        vo.setTodayDue(taskMapper.countTodayDue(team, executor));
+        vo.setOverdue(taskMapper.countOverdue(team, executor));
+        vo.setFinishedThisMonth(taskMapper.countFinishedThisMonth(team, executor));
         vo.setPendingReview(0);
         return vo;
+    }
+
+    /**
+     * 「本人」数据范围（F1-06 数据范围的第三层）：显式要求只看我的，或角色范围本身就是 SELF 时，
+     * 执行人强制为当前用户，忽略客户端传来的 executorId，避免拿别人的 id 查看他人任务。
+     */
+    private Long resolveExecutor(Boolean mine, LoginUser user, Long executorId) {
+        boolean selfOnly = Boolean.TRUE.equals(mine) || DataScopes.of(user) == DataScope.SELF;
+        return selfOnly ? user.id() : executorId;
     }
 
     // ---------------- F4-05 记录复核 ----------------

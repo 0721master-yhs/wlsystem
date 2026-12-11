@@ -113,7 +113,9 @@ public class FollowupController {
     }
 
     @Operation(summary = "随访任务清单（F4-01：按到期时间升序、风险等级降序，逾期带天数）",
-            description = "管理员看全部，其他角色按所属团队过滤；支持日期/状态/仅逾期/分层/方式/执行人/关键字筛选")
+            description = "管理员看全部，其他角色按所属团队过滤；mine=true 只看本人（数据范围第三层，"
+                    + "服务端强制执行人=当前用户）；支持日期/状态/仅逾期/分层/方式/执行人/关键字筛选")
+    @RequirePerm("task:view")
     @GetMapping("/tasks")
     public ApiResponse<PageResult<TaskVO>> tasks(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date,
@@ -122,11 +124,12 @@ public class FollowupController {
             @RequestParam(required = false) String riskLevel,
             @RequestParam(required = false) String way,
             @RequestParam(required = false) Long executorId,
+            @RequestParam(required = false) Boolean mine,
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) Integer page,
             @RequestParam(required = false) Integer size) {
         return ApiResponse.ok(taskService.tasks(
-                date, status, overdue, riskLevel, way, executorId, keyword, page, size));
+                date, status, overdue, riskLevel, way, executorId, mine, keyword, page, size));
     }
 
     @Operation(summary = "生成随访任务（按计划到期批量生成，幂等）",
@@ -138,10 +141,12 @@ public class FollowupController {
         return ApiResponse.ok(taskGenerateService.generate(days));
     }
 
-    @Operation(summary = "任务统计（F4-01：待执行/今日到期/逾期/本月已完成）")
+    @Operation(summary = "任务统计（F4-01：待执行/今日到期/逾期/本月已完成）",
+            description = "mine=true 时只统计本人执行的任务，与任务清单的「只看我的」口径一致")
+    @RequirePerm("task:view")
     @GetMapping("/tasks/summary")
-    public ApiResponse<TaskSummaryVO> taskSummary() {
-        return ApiResponse.ok(taskService.summary());
+    public ApiResponse<TaskSummaryVO> taskSummary(@RequestParam(required = false) Boolean mine) {
+        return ApiResponse.ok(taskService.summary(mine));
     }
 
     @Operation(summary = "随访执行详情（F4-02：上次随访结论 + 本次需核实项 + 附件）")
