@@ -63,8 +63,18 @@ public class AuditInterceptor implements HandlerInterceptor {
                 entry.setRoleCode(user.role());
                 entry.setTeamName(user.team());
             } else {
-                // 登录接口没有 token：账号由 AuthController 放进 AuditContext
-                entry.setUsername(AuditContext.getUsername());
+                // 登录接口没有 token：账号由 AuthController 放进 AuditContext；
+                // 登录成功后还带上了姓名/角色/团队，失败时只有 username
+                AuditContext.Actor actor = AuditContext.getActor();
+                if (actor != null) {
+                    entry.setUserId(actor.userId());
+                    entry.setUsername(actor.username());
+                    entry.setRealName(actor.realName());
+                    entry.setRoleCode(actor.roleCode());
+                    entry.setTeamName(actor.teamName());
+                } else {
+                    entry.setUsername(AuditContext.getUsername());
+                }
             }
             entry.setModule(op.module());
             entry.setAction(op.action());

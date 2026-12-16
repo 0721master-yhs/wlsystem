@@ -23,7 +23,7 @@ public interface SysUserMapper {
 
     String LIST_WHERE = "<where>"
             + "<if test=\"q.keyword != null and q.keyword != ''\">"
-            + " AND (username LIKE CONCAT('%', #{q.keyword}, '%') OR real_name LIKE CONCAT('%', #{q.keyword}, '%'))"
+            + " AND (username LIKE CONCAT('%', #{q.keyword}, '%') ESCAPE '!' OR real_name LIKE CONCAT('%', #{q.keyword}, '%') ESCAPE '!')"
             + "</if>"
             + "<if test=\"q.roleCode != null and q.roleCode != ''\"> AND role_code = #{q.roleCode}</if>"
             + "<if test=\"q.status != null\"> AND status = #{q.status}</if>"

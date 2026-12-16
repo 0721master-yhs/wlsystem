@@ -28,15 +28,21 @@ public class DataInitializer implements ApplicationRunner {
     @Override
     public void run(ApplicationArguments args) {
         try {
-            if (userMapper.countAll() > 0) {
+            if (userMapper.countAll() == 0) {
+                insert("admin", "系统管理员", "ADMIN", "管理组");
+                insert("huangdeliang", "黄德亮", "DOCTOR", "三团队");
+                insert("tangxin", "唐鑫", "NURSE", "三团队");
+                insert("yangtao", "杨涛", "NURSE", "二团队");
+                insert("jiangqiyang", "蒋齐洋", "ADMIN", "管理组");
+                insert("ph", "公卫演示", "PH", "公卫科");
+                log.info("已初始化 6 个演示账号，默认密码 123456");
                 return;
             }
-            insert("admin", "系统管理员", "ADMIN", "管理组");
-            insert("huangdeliang", "黄德亮", "DOCTOR", "三团队");
-            insert("tangxin", "唐鑫", "NURSE", "三团队");
-            insert("yangtao", "杨涛", "NURSE", "二团队");
-            insert("jiangqiyang", "蒋齐洋", "ADMIN", "管理组");
-            log.info("已初始化 5 个演示账号，默认密码 123456");
+            // 老库补齐公卫（PH）演示账号：之前种子里没有 PH，权限表里的 PH 角色没法演示
+            if (userMapper.findByUsername("ph") == null) {
+                insert("ph", "公卫演示", "PH", "公卫科");
+                log.info("已补齐公卫（PH）演示账号 ph，默认密码 123456");
+            }
         } catch (Exception ex) {
             log.warn("初始化演示账号失败（可能是数据库未启动）：{}", ex.getMessage());
         }

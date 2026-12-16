@@ -5,10 +5,10 @@
     <sql id="logWhere">
         <where>
             <if test="q.username != null and q.username != ''">
-                AND l.username LIKE CONCAT('%', #{q.username}, '%')
+                AND l.username LIKE CONCAT('%', #{q.username}, '%') ESCAPE '!'
             </if>
             <if test="q.realName != null and q.realName != ''">
-                AND l.real_name LIKE CONCAT('%', #{q.realName}, '%')
+                AND l.real_name LIKE CONCAT('%', #{q.realName}, '%') ESCAPE '!'
             </if>
             <if test="q.module != null and q.module != ''">
                 AND l.module = #{q.module}
@@ -62,7 +62,7 @@
                 AND l.patient_id = #{q.patientId}
             </if>
             <if test="q.userName != null and q.userName != ''">
-                AND l.user_name LIKE CONCAT('%', #{q.userName}, '%')
+                AND l.user_name LIKE CONCAT('%', #{q.userName}, '%') ESCAPE '!'
             </if>
             <if test="q.accessType != null and q.accessType != ''">
                 AND l.access_type = #{q.accessType}

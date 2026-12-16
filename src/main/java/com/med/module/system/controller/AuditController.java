@@ -74,10 +74,14 @@ public class AuditController {
 
     private ResponseEntity<byte[]> csvResponse(String filename, String content) {
         byte[] body = content.getBytes(StandardCharsets.UTF_8);
+        // 导出统一带 UTF-8 BOM，Excel 直接打开中文不乱码（与患者导入导出模板一致）
+        byte[] out = new byte[com.med.common.CsvUtils.BOM.length + body.length];
+        System.arraycopy(com.med.common.CsvUtils.BOM, 0, out, 0, com.med.common.CsvUtils.BOM.length);
+        System.arraycopy(body, 0, out, com.med.common.CsvUtils.BOM.length, body.length);
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_TYPE, "text/csv;charset=UTF-8")
                 .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename=\"" + filename + "\"")
                 .contentType(MediaType.parseMediaType("text/csv;charset=UTF-8"))
-                .body(body);
+                .body(out);
     }
 }

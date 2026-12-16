@@ -2,6 +2,7 @@ package com.med.module.system.service;
 
 import com.med.common.BizException;
 import com.med.common.ResultCode;
+import com.med.common.SqlLike;
 import com.med.module.system.dto.DictItemRequest;
 import com.med.module.system.entity.SysDict;
 import com.med.module.system.mapper.SysDictMapper;
@@ -67,7 +68,8 @@ public class DictService {
 
     /** 管理视图：含停用项，支持关键字与状态筛选 */
     public List<DictItemVO> adminItems(String type, String keyword, Integer status) {
-        return dictMapper.selectItems(blankToNull(normalizeType(type)), blankToNull(keyword), status);
+        String escaped = keyword == null ? null : SqlLike.escape(keyword.trim());
+        return dictMapper.selectItems(blankToNull(normalizeType(type)), blankToNull(escaped), status);
     }
 
     @Transactional

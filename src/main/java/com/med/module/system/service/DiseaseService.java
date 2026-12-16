@@ -2,6 +2,7 @@ package com.med.module.system.service;
 
 import com.med.common.BizException;
 import com.med.common.ResultCode;
+import com.med.common.SqlLike;
 import com.med.module.system.dto.DiseaseSaveRequest;
 import com.med.module.system.entity.Disease;
 import com.med.module.system.mapper.DiseaseMapper;
@@ -36,7 +37,7 @@ public class DiseaseService {
 
     /** 病种列表，可按编码/名称关键字与状态过滤。 */
     public List<DiseaseVO> list(String keyword, String status) {
-        String kw = keyword == null ? null : keyword.trim();
+        String kw = keyword == null ? null : SqlLike.escape(keyword.trim());
         String st = status == null ? null : status.trim();
         return diseaseMapper.selectList(kw, st);
     }

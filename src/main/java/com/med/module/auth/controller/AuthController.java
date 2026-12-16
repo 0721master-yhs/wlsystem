@@ -37,7 +37,11 @@ public class AuthController {
     public ApiResponse<LoginVO> login(@Valid @RequestBody LoginRequest req) {
         // 登录时还没有 token，账号先放上下文，审计拦截器负责落库（成功/失败都记）
         AuditContext.setUsername(req.getUsername());
-        return ApiResponse.ok(authService.login(req));
+        LoginVO vo = authService.login(req);
+        // 登录成功后把操作人完整信息也交给审计，否则这条留痕缺姓名/角色/团队
+        UserVO u = vo.user();
+        AuditContext.setActor(new AuditContext.Actor(u.id(), u.username(), u.name(), u.role(), u.team()));
+        return ApiResponse.ok(vo);
     }
 
     @Operation(summary = "当前登录用户")

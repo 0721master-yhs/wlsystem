@@ -9,8 +9,14 @@ package com.med.security;
 public final class AuditContext {
 
     private static final ThreadLocal<String> USERNAME = new ThreadLocal<>();
+    /** 登录成功后的完整操作人信息（失败时只有 username）。 */
+    private static final ThreadLocal<Actor> ACTOR = new ThreadLocal<>();
 
     private AuditContext() {
+    }
+
+    /** 登录成功时填充，让「登录」这条审计也带上姓名/角色/团队。 */
+    public record Actor(Long userId, String username, String realName, String roleCode, String teamName) {
     }
 
     public static void setUsername(String username) {
@@ -21,8 +27,17 @@ public final class AuditContext {
         return USERNAME.get();
     }
 
+    public static void setActor(Actor actor) {
+        ACTOR.set(actor);
+    }
+
+    public static Actor getActor() {
+        return ACTOR.get();
+    }
+
     /** 必须在请求结束时清空，否则线程池复用会把上一个请求的账号带进来。 */
     public static void clear() {
         USERNAME.remove();
+        ACTOR.remove();
     }
 }

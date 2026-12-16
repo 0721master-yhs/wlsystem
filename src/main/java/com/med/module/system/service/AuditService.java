@@ -1,6 +1,10 @@
 package com.med.module.system.service;
 
+import com.med.common.BizException;
+import com.med.common.CsvUtils;
 import com.med.common.PageResult;
+import com.med.common.ResultCode;
+import com.med.common.SqlLike;
 import com.med.module.system.dto.AccessLogQuery;
 import com.med.module.system.dto.AuditQuery;
 import com.med.module.system.entity.SysAuditLog;
@@ -56,6 +60,7 @@ public class AuditService {
     public PageResult<AuditLogVO> page(AuditQuery q) {
         LocalDateTime from = parseFrom(q.getFrom());
         LocalDateTime toExclusive = parseToExclusive(q.getTo());
+        escapeAuditQuery(q);
         long total = auditLogMapper.countLogs(q, from, toExclusive);
         if (total == 0) {
             return PageResult.of(0, q.pageSafe(), q.sizeSafe(), List.of());
@@ -67,6 +72,7 @@ public class AuditService {
     public PageResult<AuditAccessLogVO> accessPage(AccessLogQuery q) {
         LocalDateTime from = parseFrom(q.getFrom());
         LocalDateTime toExclusive = parseToExclusive(q.getTo());
+        escapeAccessQuery(q);
         long total = auditLogMapper.countAccessLogs(q, from, toExclusive);
         if (total == 0) {
             return PageResult.of(0, q.pageSafe(), q.sizeSafe(), List.of());
@@ -78,6 +84,7 @@ public class AuditService {
     // ---------------- 导出 ----------------
 
     public String exportCsv(AuditQuery q, LoginUser operator) {
+        escapeAuditQuery(q);
         List<AuditLogVO> rows = auditLogMapper.selectLogs(q, parseFrom(q.getFrom()), parseToExclusive(q.getTo()),
                 0, EXPORT_LIMIT);
         StringBuilder sb = new StringBuilder(rows.size() * 96);
@@ -104,6 +111,7 @@ public class AuditService {
     }
 
     public String exportAccessCsv(AccessLogQuery q, LoginUser operator) {
+        escapeAccessQuery(q);
         List<AuditAccessLogVO> rows = auditLogMapper.selectAccessLogs(q, parseFrom(q.getFrom()),
                 parseToExclusive(q.getTo()), 0, EXPORT_LIMIT);
         StringBuilder sb = new StringBuilder(rows.size() * 80);
@@ -134,29 +142,46 @@ public class AuditService {
     }
 
     private String csv(String value) {
-        if (value == null || value.isEmpty()) {
-            return "";
+        // 统一复用 CsvUtils.escape：引号/逗号/换行转义，且对 = + - @ 开头的值加单引号防公式注入
+        return CsvUtils.escape(value);
+    }
+
+    /** 审计查询里按人模糊搜的字段先转义 LIKE 通配符（SQL 里是 ESCAPE '!'）。 */
+    private void escapeAuditQuery(AuditQuery q) {
+        if (q.getUsername() != null) {
+            q.setUsername(SqlLike.escape(q.getUsername().trim()));
         }
-        String escaped = value.replace("\"", "\"\"");
-        // 逗号、引号、换行都要包起来，否则 Excel 会错列
-        if (escaped.indexOf(',') >= 0 || escaped.indexOf('"') >= 0
-                || escaped.indexOf('\n') >= 0 || escaped.indexOf('\r') >= 0) {
-            return "\"" + escaped + "\"";
+        if (q.getRealName() != null) {
+            q.setRealName(SqlLike.escape(q.getRealName().trim()));
         }
-        return escaped;
+    }
+
+    private void escapeAccessQuery(AccessLogQuery q) {
+        if (q.getUserName() != null) {
+            q.setUserName(SqlLike.escape(q.getUserName().trim()));
+        }
     }
 
     private LocalDateTime parseFrom(String date) {
         if (date == null || date.isBlank()) {
             return null;
         }
-        return LocalDate.parse(date.trim(), DATE).atStartOfDay();
+        return parseDate(date).atStartOfDay();
     }
 
     private LocalDateTime parseToExclusive(String date) {
         if (date == null || date.isBlank()) {
             return null;
         }
-        return LocalDate.parse(date.trim(), DATE).plusDays(1).atStartOfDay();
+        return parseDate(date).plusDays(1).atStartOfDay();
+    }
+
+    private LocalDate parseDate(String date) {
+        try {
+            return LocalDate.parse(date.trim(), DATE);
+        } catch (java.time.format.DateTimeParseException ex) {
+            throw new BizException(ResultCode.PARAM_ERROR.code(),
+                    "日期格式应为 yyyy-MM-dd，当前是「" + date.trim() + "」");
+        }
     }
 }

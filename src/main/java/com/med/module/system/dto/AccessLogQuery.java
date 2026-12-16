@@ -35,7 +35,11 @@ public class AccessLogQuery {
     private String to;
 
     public int pageSafe() {
-        return page == null || page < 1 ? 1 : page;
+        if (page == null || page < 1) {
+            return 1;
+        }
+        // 防止 page 过大导致 offset 溢出成负数（LIMIT 语法错误 → 500）
+        return Math.min(page, 1_000_000);
     }
 
     public int sizeSafe() {

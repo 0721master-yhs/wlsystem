@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.stream.Collectors;
 
@@ -82,6 +83,15 @@ public class GlobalExceptionHandler {
         String message = "缺少必填参数「" + ex.getParameterName() + "」";
         request.setAttribute("com.med.audit.error", message);
         return ApiResponse.fail(ResultCode.PARAM_ERROR.code(), message);
+    }
+
+    /** 不存在的接口路径：返回 404，不要落到 500「系统繁忙」。 */
+    @ExceptionHandler(NoResourceFoundException.class)
+    @ResponseStatus(HttpStatus.NOT_FOUND)
+    public ApiResponse<Void> handleNoResource(NoResourceFoundException ex, HttpServletRequest request) {
+        String message = "接口不存在：" + request.getRequestURI();
+        request.setAttribute("com.med.audit.error", message);
+        return ApiResponse.fail(ResultCode.NOT_FOUND.code(), message);
     }
 
     @ExceptionHandler(Exception.class)

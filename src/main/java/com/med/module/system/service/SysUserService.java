@@ -3,6 +3,7 @@ package com.med.module.system.service;
 import com.med.common.BizException;
 import com.med.common.PageResult;
 import com.med.common.ResultCode;
+import com.med.common.SqlLike;
 import com.med.module.system.dto.UserQuery;
 import com.med.module.system.dto.UserSaveRequest;
 import com.med.module.system.entity.SysUser;
@@ -56,6 +57,10 @@ public class SysUserService {
         q.setSize(q.sizeSafe());
         if (q.getRoleCode() != null) {
             q.setRoleCode(q.getRoleCode().trim().toUpperCase(Locale.ROOT));
+        }
+        if (q.getKeyword() != null) {
+            // 用户输入的 % _ 当普通字符匹配（SQL 里写了 ESCAPE '!'）
+            q.setKeyword(SqlLike.escape(q.getKeyword().trim()));
         }
         long total = userMapper.countList(q);
         List<SysUserVO> list = total == 0 ? List.of() : userMapper.selectList(q);

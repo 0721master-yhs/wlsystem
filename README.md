@@ -29,7 +29,7 @@ curl http://localhost:8080/api/health
 # 打开接口文档：http://localhost:8080/swagger-ui.html
 ```
 
-首次启动会自动写入 5 个演示账号（密码统一 `123456`）：
+首次启动会自动写入 6 个演示账号（密码统一 `123456`）：
 
 | 账号 | 姓名 | 角色 |
 |---|---|---|
@@ -38,6 +38,7 @@ curl http://localhost:8080/api/health
 | tangxin | 唐鑫 | NURSE |
 | yangtao | 杨涛 | NURSE |
 | jiangqiyang | 蒋齐洋 | ADMIN |
+| ph | 公卫演示 | PH |
 
 > 若数据库此前已初始化过（`sys_user` 里还是旧账号），执行一次：
 > `docker compose exec mysql mysql -umed -pmed123456 med_cdm -e "UPDATE sys_user SET username='admin', real_name='系统管理员', role_code='ADMIN', team_name='管理组' WHERE username='yonghuasong';";` 或者 `docker compose down -v` 重建。
