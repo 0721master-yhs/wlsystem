@@ -148,6 +148,9 @@ public interface PatientMapper {
     /** 按工号批量查签约医生（导入时把工号换成本系统 doctor.id） */
     List<DoctorBriefVO> selectDoctorsByNos(@Param("nos") List<String> nos);
 
+    /** 按 id 查签约医生（建档时校验存在、在岗与团队范围） */
+    DoctorBriefVO selectDoctorById(@Param("id") Long id);
+
     /** 按病种编码批量查病种（导入时把编码换成 disease.id） */
     List<DiseaseOption> selectDiseasesByCodes(@Param("codes") List<String> codes);
 

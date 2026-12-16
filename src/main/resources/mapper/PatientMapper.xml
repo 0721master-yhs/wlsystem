@@ -7,8 +7,8 @@
     <sql id="whereClause">
         <where>
             <if test="q.keyword != null and q.keyword != ''">
-                AND (p.name LIKE CONCAT('%', #{q.keyword}, '%')
-                     OR p.patient_no LIKE CONCAT('%', #{q.keyword}, '%'))
+                AND (p.name LIKE CONCAT('%', #{q.keyword}, '%') ESCAPE '!'
+                     OR p.patient_no LIKE CONCAT('%', #{q.keyword}, '%') ESCAPE '!')
             </if>
             <if test="q.riskLevel != null and q.riskLevel != ''">
                 AND p.risk_level = #{q.riskLevel}
@@ -265,6 +265,12 @@
         FROM doctor
         WHERE doctor_no IN
         <foreach collection="nos" item="no" open="(" separator="," close=")">#{no}</foreach>
+    </select>
+
+    <select id="selectDoctorById" resultType="com.med.module.patient.vo.DoctorBriefVO">
+        SELECT id, doctor_no AS doctorNo, name, team_name AS teamName, status
+        FROM doctor
+        WHERE id = #{id}
     </select>
 
     <select id="selectDiseasesByCodes" resultType="com.med.module.system.vo.DiseaseOption">

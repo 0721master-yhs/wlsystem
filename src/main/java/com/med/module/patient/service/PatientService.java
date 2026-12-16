@@ -3,11 +3,13 @@ package com.med.module.patient.service;
 import com.med.common.BizException;
 import com.med.common.PageResult;
 import com.med.common.ResultCode;
+import com.med.common.SqlLike;
 import com.med.module.patient.dto.AddPatientDiseaseRequest;
 import com.med.module.patient.dto.CreatePatientRequest;
 import com.med.module.patient.dto.PatientQuery;
 import com.med.module.patient.entity.Patient;
 import com.med.module.patient.mapper.PatientMapper;
+import com.med.module.patient.vo.DoctorBriefVO;
 import com.med.module.patient.vo.PatientDiseaseVO;
 import com.med.module.patient.vo.PatientVO;
 import com.med.security.DataScope;
@@ -75,6 +77,10 @@ public class PatientService {
      *         此时调用方必须返回空结果，绝不能因为"没有过滤条件"而放开成全量
      */
     public boolean applyScope(PatientQuery query) {
+        if (query.getKeyword() != null) {
+            // 列表与导出共用：用户输入的 % _ 当普通字符匹配（SQL 里是 ESCAPE '!'）
+            query.setKeyword(SqlLike.escape(query.getKeyword().trim()));
+        }
         LoginUser user = UserContext.require();
         DataScope scope = DataScopes.of(user);
         if (scope == DataScope.ALL) {
@@ -120,6 +126,23 @@ public class PatientService {
         if (req.getBirthday() != null
                 && patientMapper.countSamePerson(req.getName(), req.getBirthday()) > 0) {
             throw new BizException("已存在同名同生日的档案，请先在列表中确认是否重复建档");
+        }
+
+        // 签约医生校验与导入保持一致：必须存在、在岗；团队范围用户只能给本团队的医生建档
+        DoctorBriefVO doctor = patientMapper.selectDoctorById(req.getDoctorId());
+        if (doctor == null) {
+            throw new BizException(ResultCode.PARAM_ERROR.code(), "签约医生不存在");
+        }
+        if (!"在岗".equals(doctor.getStatus())) {
+            throw new BizException(ResultCode.PARAM_ERROR.code(),
+                    "签约医生「" + doctor.getName() + "」不在岗");
+        }
+        LoginUser user = UserContext.require();
+        DataScope scope = DataScopes.of(user);
+        if (scope == DataScope.TEAM && !doctor.getTeamName().equals(user.team())) {
+            throw new BizException(ResultCode.PARAM_ERROR.code(),
+                    "签约医生「" + doctor.getName() + "」属于「" + doctor.getTeamName()
+                            + "」，你只能给本团队（" + user.team() + "）建档");
         }
 
         List<Long> diseaseIds = distinctDiseaseIds(req.getDiseaseIds());

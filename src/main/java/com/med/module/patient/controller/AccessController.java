@@ -52,12 +52,15 @@ public class AccessController {
     @Operation(summary = "授权记录")
     @GetMapping("/{id}/access-grants")
     public ApiResponse<List<AccessGrantVO>> grants(@PathVariable Long id) {
+        // 授权/调阅记录属于患者档案内容，先过数据范围（管理员/同团队/有效授权才能看）
+        accessService.requireAccess(id);
         return ApiResponse.ok(accessService.listGrants(id));
     }
 
     @Operation(summary = "调阅记录（最近 50 条）")
     @GetMapping("/{id}/access-logs")
     public ApiResponse<List<AccessLogVO>> logs(@PathVariable Long id) {
+        accessService.requireAccess(id);
         return ApiResponse.ok(accessService.logs(id));
     }
 }

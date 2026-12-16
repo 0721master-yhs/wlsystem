@@ -24,19 +24,21 @@ public class FamilyService {
     private static final int MAX_FAMILIES = 10;
 
     private final PatientMapper patientMapper;
+    private final AccessService accessService;
 
-    public FamilyService(PatientMapper patientMapper) {
+    public FamilyService(PatientMapper patientMapper, AccessService accessService) {
         this.patientMapper = patientMapper;
+        this.accessService = accessService;
     }
 
     public List<PatientFamilyVO> list(Long patientId) {
-        requirePatient(patientId);
+        accessService.requireAccess(patientId);
         return patientMapper.selectFamilies(patientId);
     }
 
     @Transactional
     public List<PatientFamilyVO> add(Long patientId, CreateFamilyRequest req) {
-        requirePatient(patientId);
+        accessService.requireAccess(patientId);
         if (patientMapper.countFamilies(patientId) >= MAX_FAMILIES) {
             throw new BizException(ResultCode.BIZ_ERROR.code(),
                     "每位患者最多登记 " + MAX_FAMILIES + " 位家属");
@@ -54,7 +56,7 @@ public class FamilyService {
 
     @Transactional
     public List<PatientFamilyVO> update(Long patientId, Long familyId, UpdateFamilyRequest req) {
-        requirePatient(patientId);
+        accessService.requireAccess(patientId);
         PatientFamilyVO current = find(patientId, familyId);
 
         String phone = req.getPhone() == null ? current.getPhone() : blankToNull(req.getPhone());
@@ -72,7 +74,7 @@ public class FamilyService {
 
     @Transactional
     public List<PatientFamilyVO> remove(Long patientId, Long familyId) {
-        requirePatient(patientId);
+        accessService.requireAccess(patientId);
         if (patientMapper.deleteFamily(patientId, familyId) == 0) {
             throw new BizException(ResultCode.NOT_FOUND.code(), "家属记录不存在");
         }
@@ -84,12 +86,6 @@ public class FamilyService {
                 .filter(f -> f.getId().equals(familyId))
                 .findFirst()
                 .orElseThrow(() -> new BizException(ResultCode.NOT_FOUND.code(), "家属记录不存在"));
-    }
-
-    private void requirePatient(Long patientId) {
-        if (patientMapper.selectById(patientId) == null) {
-            throw new BizException(ResultCode.NOT_FOUND.code(), "档案不存在或已删除");
-        }
     }
 
     private String blankToNull(String s) {
