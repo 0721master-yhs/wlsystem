@@ -13,6 +13,7 @@ import com.med.module.followup.service.FollowupTaskService;
 import com.med.module.followup.service.FollowupTaskGenerateService;
 import com.med.module.followup.service.PlanSuggestionService;
 import com.med.module.followup.vo.AttachmentVO;
+import com.med.module.followup.vo.FollowupInitiateVO;
 import com.med.module.followup.vo.GenerateResultVO;
 import com.med.module.followup.vo.LostDetectResultVO;
 import com.med.module.followup.vo.LostFollowupVO;
@@ -136,6 +137,16 @@ public class FollowupController {
     @PostMapping("/tasks/generate")
     public ApiResponse<TaskGenerateResultVO> generateTasks(@RequestParam(required = false) Integer days) {
         return ApiResponse.ok(taskGenerateService.generate(days));
+    }
+
+    @Operation(summary = "为患者发起随访（F1 档案 → F4 任务）",
+            description = "取该患者执行中计划中最早到期的一条，生成一条今天的待执行任务；"
+                    + "若该计划已有待执行任务则直接返回该任务；医生/护士仅限本团队患者")
+    @RequirePerm("task:exec")
+    @AuditOp(module = "随访", action = "发起随访", bizType = "患者")
+    @PostMapping("/tasks/initiate")
+    public ApiResponse<FollowupInitiateVO> initiateFollowup(@RequestParam Long patientId) {
+        return ApiResponse.ok(taskGenerateService.initiate(patientId));
     }
 
     @Operation(summary = "任务统计（F4-01：待执行/今日到期/逾期/本月已完成）")
