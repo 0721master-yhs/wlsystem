@@ -90,13 +90,15 @@ public class GlobalExceptionHandler {
         return ApiResponse.fail(ResultCode.PARAM_ERROR.code(), message);
     }
 
-    /** 不存在的接口路径：返回 404，不要落到 500「系统繁忙」。 */
+    /** 访问了不存在的路径/接口：返回 404，不记为 500 系统错误。 */
     @ExceptionHandler(NoResourceFoundException.class)
     @ResponseStatus(HttpStatus.NOT_FOUND)
     public ApiResponse<Void> handleNoResource(NoResourceFoundException ex, HttpServletRequest request) {
-        String message = "接口不存在：" + request.getRequestURI();
-        request.setAttribute("com.med.audit.error", message);
-        return ApiResponse.fail(ResultCode.NOT_FOUND.code(), message);
+        String path = request.getRequestURI();
+        log.info("请求路径不存在 uri={}", path);
+        request.setAttribute("com.med.audit.error", "请求的路径不存在：" + path);
+        return ApiResponse.fail(ResultCode.NOT_FOUND.code(),
+                "请求的路径不存在：" + path + "（后端只提供 /api 接口，请访问前端页面 http://localhost:5173）");
     }
 
     /** 路径存在、请求方法不对（如 DELETE /api/users）：405，不要落到 500。 */

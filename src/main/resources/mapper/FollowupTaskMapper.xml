@@ -242,4 +242,36 @@
         VALUES (#{planId}, '常规随访', #{planDate}, #{executorId}, #{riskLevel}, '待执行')
     </insert>
 
+
+    <!-- ============ 为患者发起随访（档案列表 → 随访任务） ============ -->
+
+    <select id="selectPatientActivePlan" resultType="java.util.Map">
+        SELECT fp.id        AS planId,
+               fp.doctor_id AS doctorId,
+               p.id         AS patientId,
+               p.risk_level AS riskLevel
+        FROM followup_plan fp
+        JOIN patient p ON p.id = fp.patient_id
+        WHERE fp.patient_id = #{patientId}
+          AND fp.status = '执行中'
+          AND p.status = '在管'
+        ORDER BY fp.next_date ASC, fp.id ASC
+        LIMIT 1
+    </select>
+
+    <select id="selectPendingTaskForPlan" resultType="java.util.Map">
+        SELECT id, plan_date AS planDate
+        FROM followup_task
+        WHERE plan_id = #{planId} AND status = '待执行'
+        ORDER BY id ASC
+        LIMIT 1
+    </select>
+
+    <select id="selectTaskIdByPlanDate" resultType="java.lang.Long">
+        SELECT id FROM followup_task
+        WHERE plan_id = #{planId} AND plan_date = #{planDate}
+        ORDER BY id DESC
+        LIMIT 1
+    </select>
+
 </mapper>

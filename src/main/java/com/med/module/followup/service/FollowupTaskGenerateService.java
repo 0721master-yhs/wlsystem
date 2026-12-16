@@ -3,8 +3,10 @@ package com.med.module.followup.service;
 import com.med.common.BizException;
 import com.med.common.ResultCode;
 import com.med.module.followup.mapper.FollowupTaskMapper;
+import com.med.module.followup.vo.FollowupInitiateVO;
 import com.med.module.followup.vo.TaskGenerateResultVO;
 import com.med.security.LoginUser;
+import com.med.security.PatientScopeGuard;
 import com.med.security.UserContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,9 +31,55 @@ import java.util.Map;
 public class FollowupTaskGenerateService {
 
     private final FollowupTaskMapper taskMapper;
+    private final PatientScopeGuard patientScopeGuard;
 
-    public FollowupTaskGenerateService(FollowupTaskMapper taskMapper) {
+    public FollowupTaskGenerateService(FollowupTaskMapper taskMapper,
+                                       PatientScopeGuard patientScopeGuard) {
         this.taskMapper = taskMapper;
+        this.patientScopeGuard = patientScopeGuard;
+    }
+
+    /**
+     * 为患者发起随访：取其执行中计划中最早到期的一条，生成一条「今天」的待执行任务；
+     * 若该计划已有待执行任务则直接返回该任务（不重复生成）。
+     */
+    @Transactional
+    public FollowupInitiateVO initiate(Long patientId) {
+        if (patientId == null) {
+            throw new BizException(ResultCode.PARAM_ERROR.code(), "请先选择患者");
+        }
+        patientScopeGuard.assertAccessible(patientId);
+        LoginUser user = UserContext.require();
+
+        Map<String, Object> plan = taskMapper.selectPatientActivePlan(patientId);
+        if (plan == null) {
+            throw new BizException(ResultCode.BIZ_ERROR.code(),
+                    "该患者没有执行中的随访计划，请先在「随访计划」中生成年度计划");
+        }
+        Long planId = ((Number) plan.get("planId")).longValue();
+
+        FollowupInitiateVO vo = new FollowupInitiateVO();
+        vo.setPatientId(patientId);
+        vo.setPlanId(planId);
+
+        Map<String, Object> pending = taskMapper.selectPendingTaskForPlan(planId);
+        if (pending != null) {
+            vo.setTaskId(((Number) pending.get("id")).longValue());
+            vo.setCreated(false);
+            vo.setMessage("该患者已有待执行的随访任务，已为你定位到任务列表");
+            return vo;
+        }
+
+        Long executorId = plan.get("doctorId") == null
+                ? user.id() : ((Number) plan.get("doctorId")).longValue();
+        String riskLevel = plan.get("riskLevel") == null ? "低危" : String.valueOf(plan.get("riskLevel"));
+        LocalDate today = LocalDate.now();
+        taskMapper.insertGeneratedTask(planId, today, executorId, riskLevel);
+        Long taskId = taskMapper.selectTaskIdByPlanDate(planId, today);
+        vo.setTaskId(taskId);
+        vo.setCreated(true);
+        vo.setMessage("已为患者发起随访，生成今日待执行任务，请前往随访任务页执行");
+        return vo;
     }
 
     @Transactional

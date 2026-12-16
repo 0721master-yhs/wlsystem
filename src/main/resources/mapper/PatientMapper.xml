@@ -105,6 +105,25 @@
         </if>
     </select>
 
+    <update id="update" parameterType="com.med.module.patient.entity.Patient">
+        UPDATE patient
+        SET name = #{name},
+            gender = #{gender},
+            birthday = #{birthday},
+            address = #{address},
+            doctor_id = #{doctorId},
+            sign_flag = #{signFlag}
+        WHERE id = #{id}
+    </update>
+
+    <select id="countSamePersonExcluding" resultType="int">
+        SELECT COUNT(1)
+        FROM patient
+        WHERE name = #{name}
+          AND birthday = #{birthday}
+          AND id &lt;&gt; #{excludeId}
+    </select>
+
     <select id="countDiseases" resultType="int">
         SELECT COUNT(1) FROM disease WHERE id IN
         <foreach collection="diseaseIds" item="id" open="(" separator="," close=")">

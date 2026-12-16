@@ -93,6 +93,15 @@ public interface FollowupTaskMapper {
                             @Param("executorId") Long executorId,
                             @Param("riskLevel") String riskLevel);
 
+    /** 患者最早的执行中计划（发起随访时取用）：planId / doctorId / patientId / riskLevel */
+    Map<String, Object> selectPatientActivePlan(@Param("patientId") Long patientId);
+
+    /** 某计划已有的待执行任务（避免重复发起） */
+    Map<String, Object> selectPendingTaskForPlan(@Param("planId") Long planId);
+
+    /** 某计划 + 计划日期对应的最新任务 ID */
+    Long selectTaskIdByPlanDate(@Param("planId") Long planId, @Param("planDate") LocalDate planDate);
+
     List<AttachmentVO> selectAttachments(@Param("taskId") Long taskId);
 
     /** 按 id 取附件（下载用） */
