@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.med.module.edu.mapper.EduEffectMapper">
+
+    <!-- F7-05 真实取数：资料适用病种 ∩ 在管患者，测量日期落在区间内的指标记录。
+         达标与否由 Java 侧 MetricRules.isControlled 统一判断，SQL 不重复维护阈值。 -->
+    <select id="selectDiseaseMetrics" resultType="com.med.module.metric.entity.HealthMetric">
+        SELECT hm.id,
+               hm.patient_id    AS patientId,
+               hm.disease_id    AS diseaseId,
+               hm.metric_type   AS metricType,
+               hm.metric_value  AS metricValue,
+               hm.metric_value2 AS metricValue2,
+               hm.unit,
+               hm.measure_date  AS measureDate
+        FROM health_metric hm
+        JOIN patient p ON p.id = hm.patient_id AND p.status = '在管'
+        JOIN patient_disease pd ON pd.patient_id = hm.patient_id AND pd.disease_id = #{diseaseId}
+        WHERE hm.measure_date BETWEEN #{start} AND #{end}
+        ORDER BY hm.measure_date, hm.id
+    </select>
+
+</mapper>

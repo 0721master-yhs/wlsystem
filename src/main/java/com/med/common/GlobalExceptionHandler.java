@@ -13,6 +13,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.stream.Collectors;
 
@@ -82,6 +83,19 @@ public class GlobalExceptionHandler {
         String message = "缺少必填参数「" + ex.getParameterName() + "」";
         request.setAttribute("com.med.audit.error", message);
         return ApiResponse.fail(ResultCode.PARAM_ERROR.code(), message);
+    }
+
+    /**
+     * 访问了不存在的路径（例如浏览器直接打开后端根地址 / 或 /favicon.ico）。
+     * 后端只提供 /api/** 接口，没有静态页面；这里按 404 返回，不记为 500 系统错误。
+     */
+    @ExceptionHandler(NoResourceFoundException.class)
+    @ResponseStatus(HttpStatus.NOT_FOUND)
+    public ApiResponse<Void> handleNoResource(NoResourceFoundException ex, HttpServletRequest request) {
+        String path = request.getRequestURI();
+        log.info("请求路径不存在 uri={}", path);
+        return ApiResponse.fail(ResultCode.NOT_FOUND.code(),
+                "请求的路径不存在：" + path + "（后端只提供 /api 接口，请访问前端页面 http://localhost:5173）");
     }
 
     @ExceptionHandler(Exception.class)

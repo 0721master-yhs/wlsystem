@@ -36,8 +36,7 @@ public class EduEffectVO {
 
     /**
      * 数据来源标注：
-     *  MOCK = 静态演示数据（唐鑫指标接口未接入，见 EduEffectMockData）；
-     *  METRIC = 真实指标接口计算。
+     *  REAL = 真实指标数据（health_metric，口径见 EduEffectService 类注释）。
      */
     private String source;
 
@@ -51,10 +50,10 @@ public class EduEffectVO {
         /** 区间结束月（yyyy-MM） */
         private String end;
 
-        /** 达标率（%，一位小数） */
+        /** 达标率（%，一位小数）；区间内无测量记录时为 null（前端显示 —） */
         private BigDecimal rate;
 
-        /** 样本患者数 */
+        /** 样本数：区间内测量记录条数；无测量记录时为 null */
         private Integer sample;
     }
 }
