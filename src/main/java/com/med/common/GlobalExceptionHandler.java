@@ -7,12 +7,17 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.stream.Collectors;
@@ -92,6 +97,53 @@ public class GlobalExceptionHandler {
         String message = "接口不存在：" + request.getRequestURI();
         request.setAttribute("com.med.audit.error", message);
         return ApiResponse.fail(ResultCode.NOT_FOUND.code(), message);
+    }
+
+    /** 路径存在、请求方法不对（如 DELETE /api/users）：405，不要落到 500。 */
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    @ResponseStatus(HttpStatus.METHOD_NOT_ALLOWED)
+    public ApiResponse<Void> handleMethodNotSupported(HttpRequestMethodNotSupportedException ex,
+                                                      HttpServletRequest request) {
+        String message = "接口 " + request.getRequestURI() + " 不支持 " + ex.getMethod() + " 请求";
+        request.setAttribute("com.med.audit.error", message);
+        return ApiResponse.fail(ResultCode.PARAM_ERROR.code(), message);
+    }
+
+    /** Content-Type 不是接口要的 JSON / multipart：415，不要落到 500。 */
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    @ResponseStatus(HttpStatus.UNSUPPORTED_MEDIA_TYPE)
+    public ApiResponse<Void> handleMediaTypeNotSupported(HttpMediaTypeNotSupportedException ex,
+                                                         HttpServletRequest request) {
+        String message = "请求体类型不支持：" + ex.getContentType();
+        request.setAttribute("com.med.audit.error", message);
+        return ApiResponse.fail(ResultCode.PARAM_ERROR.code(), message);
+    }
+
+    /** multipart 请求里缺了必填文件（如导入没带 file）：400，不要落到 500。 */
+    @ExceptionHandler(MissingServletRequestPartException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public ApiResponse<Void> handleMissingPart(MissingServletRequestPartException ex, HttpServletRequest request) {
+        String message = "缺少必填的文件/表单项「" + ex.getRequestPartName() + "」";
+        request.setAttribute("com.med.audit.error", message);
+        return ApiResponse.fail(ResultCode.PARAM_ERROR.code(), message);
+    }
+
+    /** 不是 multipart 请求却调了上传接口（或上传内容损坏）：400。 */
+    @ExceptionHandler(MultipartException.class)
+    @ResponseStatus(HttpStatus.BAD_REQUEST)
+    public ApiResponse<Void> handleMultipart(MultipartException ex, HttpServletRequest request) {
+        String message = "上传请求格式不正确：请用 multipart/form-data 上传文件";
+        request.setAttribute("com.med.audit.error", message);
+        return ApiResponse.fail(ResultCode.PARAM_ERROR.code(), message);
+    }
+
+    /** 上传文件超过大小限制：413。 */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    @ResponseStatus(HttpStatus.PAYLOAD_TOO_LARGE)
+    public ApiResponse<Void> handleUploadTooLarge(MaxUploadSizeExceededException ex, HttpServletRequest request) {
+        String message = "上传文件过大，请缩小后重试";
+        request.setAttribute("com.med.audit.error", message);
+        return ApiResponse.fail(ResultCode.PARAM_ERROR.code(), message);
     }
 
     @ExceptionHandler(Exception.class)
