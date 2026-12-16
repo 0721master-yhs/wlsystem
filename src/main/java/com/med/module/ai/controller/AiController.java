@@ -1,6 +1,7 @@
 package com.med.module.ai.controller;
 
 import com.med.common.ApiResponse;
+import com.med.security.RequirePerm;
 import com.med.module.ai.dto.AiTrendRequest;
 import com.med.module.ai.service.AiTrendService;
 import com.med.module.ai.vo.AiTrendVO;
@@ -29,6 +30,7 @@ public class AiController {
     @Operation(summary = "趋势解读（F2-05）",
             description = "规则解读 + 依据清单；模型未启用时 status=DEGRADED，需医生确认后采纳")
     @PostMapping("/trend-explain")
+        @RequirePerm("metric:view")
     public ApiResponse<AiTrendVO> trendExplain(@Valid @RequestBody AiTrendRequest req) {
         return ApiResponse.ok(aiTrendService.explain(req.getPatientId(), req.getDiseaseId()));
     }

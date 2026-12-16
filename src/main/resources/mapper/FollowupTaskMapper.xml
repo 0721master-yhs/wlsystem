@@ -71,6 +71,7 @@
     <select id="countPending" resultType="long">
         SELECT COUNT(1) <include refid="taskFrom"/>
         WHERE t.status = '待执行'
+        <if test="executorId != null">AND t.executor_id = #{executorId}</if>
         <if test="teamName != null and teamName != ''">
             AND pl.doctor_id IN (SELECT id FROM doctor WHERE team_name = #{teamName})
         </if>
@@ -79,6 +80,7 @@
     <select id="countTodayDue" resultType="long">
         SELECT COUNT(1) <include refid="taskFrom"/>
         WHERE t.status = '待执行' AND t.plan_date = CURDATE()
+        <if test="executorId != null">AND t.executor_id = #{executorId}</if>
         <if test="teamName != null and teamName != ''">
             AND pl.doctor_id IN (SELECT id FROM doctor WHERE team_name = #{teamName})
         </if>
@@ -87,6 +89,7 @@
     <select id="countOverdue" resultType="long">
         SELECT COUNT(1) <include refid="taskFrom"/>
         WHERE t.status = '待执行' AND t.plan_date &lt; CURDATE()
+        <if test="executorId != null">AND t.executor_id = #{executorId}</if>
         <if test="teamName != null and teamName != ''">
             AND pl.doctor_id IN (SELECT id FROM doctor WHERE team_name = #{teamName})
         </if>
@@ -95,6 +98,7 @@
     <select id="countFinishedThisMonth" resultType="long">
         SELECT COUNT(1) <include refid="taskFrom"/>
         WHERE t.status = '已完成' AND t.finish_date &gt;= DATE_FORMAT(CURDATE(), '%Y-%m-01')
+        <if test="executorId != null">AND t.executor_id = #{executorId}</if>
         <if test="teamName != null and teamName != ''">
             AND pl.doctor_id IN (SELECT id FROM doctor WHERE team_name = #{teamName})
         </if>

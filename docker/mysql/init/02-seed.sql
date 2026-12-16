@@ -45,7 +45,7 @@ INSERT INTO alert_rule (disease_id, alert_type, metric_type, upper_limit, lower_
 ON DUPLICATE KEY UPDATE upper_limit = VALUES(upper_limit), lower_limit = VALUES(lower_limit),
                         level = VALUES(level), window_days = VALUES(window_days);
 
--- F1-06 数据字典初始数据（7 类，与 patient/alert/followup 等表的取值口径一致）
+-- F1-06 数据字典初始数据（8 类，与 patient/alert/followup 等表的取值口径一致）
 INSERT INTO sys_dict_type (dict_type, type_name, sort_no, remark) VALUES
   ('risk_level',     '风险分层',    10, '与 patient.risk_level 一致，F1-03 分层结果'),
   ('patient_status', '档案状态',    20, '与 patient.status 一致'),
@@ -53,7 +53,8 @@ INSERT INTO sys_dict_type (dict_type, type_name, sort_no, remark) VALUES
   ('followup_way',   '随访方式',    40, '与 followup_plan.way、followup_task 一致'),
   ('alert_type',     '预警类型',    50, '与 alert.alert_type 一致'),
   ('alert_level',    '预警等级',    60, '与 alert.level 一致'),
-  ('adherence',      '服药依从性',  70, '与 followup_record.compliance、medication.adherence_level 一致')
+  ('adherence',      '服药依从性',  70, '与 followup_record.compliance、medication.adherence_level 一致'),
+  ('metric_type',    '指标类型',    80, '与 health_metric.metric_type 一致，F2 指标录入与筛选')
 ON DUPLICATE KEY UPDATE type_name = VALUES(type_name), sort_no = VALUES(sort_no), remark = VALUES(remark);
 
 INSERT INTO sys_dict (dict_type, dict_code, dict_label, sort_no, remark) VALUES
@@ -69,6 +70,7 @@ INSERT INTO sys_dict (dict_type, dict_code, dict_label, sort_no, remark) VALUES
   ('followup_way',   '门诊随访',    '门诊随访',   1, NULL),
   ('followup_way',   '电话随访',    '电话随访',   2, '最常用，护士按任务清单拨打'),
   ('followup_way',   '上门随访',    '上门随访',   3, '高危/极高危患者'),
+  ('followup_way',   '集中随访',    '集中随访',   4, '社区集中随访活动'),
   ('alert_type',     '指标异常',    '指标异常',   1, '单次或连续超标'),
   ('alert_type',     '失访',        '失访',       2, NULL),
   ('alert_type',     '漏服药',      '漏服药',     3, NULL),
@@ -78,5 +80,12 @@ INSERT INTO sys_dict (dict_type, dict_code, dict_label, sort_no, remark) VALUES
   ('alert_level',    '紧急',        '紧急',       3, '直接分派家庭医生'),
   ('adherence',      '规律',        '规律',       1, NULL),
   ('adherence',      '间断',        '间断',       2, NULL),
-  ('adherence',      '不服药',      '不服药',     3, '需重点跟进')
+  ('adherence',      '不服药',      '不服药',     3, '需重点跟进'),
+  ('metric_type',    '血压',        '血压',       1, '收缩压/舒张压成对录入'),
+  ('metric_type',    '空腹血糖',    '空腹血糖',   2, NULL),
+  ('metric_type',    '餐后血糖',    '餐后血糖',   3, NULL),
+  ('metric_type',    '糖化血红蛋白','糖化血红蛋白', 4, NULL),
+  ('metric_type',    '体重',        '体重',       5, NULL),
+  ('metric_type',    '体重指数',    '体重指数',   6, NULL),
+  ('metric_type',    '心率',        '心率',       7, NULL)
 ON DUPLICATE KEY UPDATE dict_label = VALUES(dict_label), sort_no = VALUES(sort_no), remark = VALUES(remark);

@@ -1,6 +1,8 @@
 package com.med.module.metric.controller;
 
 import com.med.common.ApiResponse;
+import com.med.security.AuditOp;
+import com.med.security.RequirePerm;
 import com.med.common.PageResult;
 import com.med.module.metric.dto.AbnormalMarkRequest;
 import com.med.module.metric.dto.MetricCreateRequest;
@@ -40,12 +42,15 @@ public class MetricController {
     @Operation(summary = "录入指标（F2-01）",
             description = "血压需同时传 value（收缩压）与 value2（舒张压）；异常时自动生成预警")
     @PostMapping
+        @RequirePerm("metric:edit")
+    @AuditOp(module = "指标", action = "录入指标", bizType = "指标记录")
     public ApiResponse<RecordResultVO> create(@Valid @RequestBody MetricCreateRequest req) {
         return ApiResponse.ok(metricService.record(req));
     }
 
     @Operation(summary = "指标分页列表（F2-02）")
     @GetMapping("/page")
+        @RequirePerm("metric:view")
     public ApiResponse<PageResult<MetricItemVO>> page(
             @RequestParam(required = false) Long patientId,
             @RequestParam(required = false) String metricType,
@@ -58,6 +63,7 @@ public class MetricController {
 
     @Operation(summary = "单指标趋势（F2-02）", description = "含数据点、统计、阈值与用药/随访事件")
     @GetMapping("/trend")
+        @RequirePerm("metric:view")
     public ApiResponse<MetricTrendVO> trend(@RequestParam Long patientId,
                                             @RequestParam(required = false) String metricType,
                                             @RequestParam(required = false) Integer months) {
@@ -66,6 +72,7 @@ public class MetricController {
 
     @Operation(summary = "季度达标率对比（F2-04）", description = "团队 vs 辖区，附达标率偏低的重点患者")
     @GetMapping("/compare")
+        @RequirePerm("metric:view")
     public ApiResponse<MetricCompareVO> compare(@RequestParam(required = false) Long diseaseId,
                                                 @RequestParam(required = false) String quarter) {
         return ApiResponse.ok(metricService.compare(diseaseId, quarter));
@@ -73,6 +80,8 @@ public class MetricController {
 
     @Operation(summary = "标记 / 取消异常（F2-03）")
     @PostMapping("/{id}/abnormal")
+        @RequirePerm("metric:edit")
+    @AuditOp(module = "指标", action = "标记异常", bizType = "指标记录")
     public ApiResponse<RecordResultVO> markAbnormal(@PathVariable Long id,
                                                     @Valid @RequestBody AbnormalMarkRequest req) {
         return ApiResponse.ok(metricService.markAbnormal(id, req));

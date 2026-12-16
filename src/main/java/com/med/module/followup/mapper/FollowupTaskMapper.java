@@ -40,13 +40,13 @@ public interface FollowupTaskMapper {
                        @Param("executorId") Long executorId,
                        @Param("keyword") String keyword);
 
-    long countPending(@Param("teamName") String teamName);
+    long countPending(@Param("teamName") String teamName, @Param("executorId") Long executorId);
 
-    long countTodayDue(@Param("teamName") String teamName);
+    long countTodayDue(@Param("teamName") String teamName, @Param("executorId") Long executorId);
 
-    long countOverdue(@Param("teamName") String teamName);
+    long countOverdue(@Param("teamName") String teamName, @Param("executorId") Long executorId);
 
-    long countFinishedThisMonth(@Param("teamName") String teamName);
+    long countFinishedThisMonth(@Param("teamName") String teamName, @Param("executorId") Long executorId);
 
     // ---------- F4-02/F4-03 随访执行 ----------
 
