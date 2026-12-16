@@ -5,6 +5,7 @@ import com.med.common.PageResult;
 import com.med.module.patient.dto.AddPatientDiseaseRequest;
 import com.med.module.patient.dto.CreatePatientRequest;
 import com.med.module.patient.dto.PatientQuery;
+import com.med.module.patient.dto.UpdatePatientRequest;
 import com.med.module.patient.service.PatientService;
 import com.med.module.patient.vo.PatientDiseaseVO;
 import com.med.module.patient.vo.PatientVO;
@@ -17,6 +18,7 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -58,6 +60,17 @@ public class PatientController {
     @PostMapping
     public ApiResponse<PatientVO> create(@Valid @RequestBody CreatePatientRequest req) {
         return ApiResponse.ok(patientService.create(req));
+    }
+
+    @Operation(summary = "编辑患者档案（F1-01）",
+            description = "修改姓名、性别、出生日期、地址、签约医生、是否签约与病种；"
+                    + "风险分层请在档案详情中通过「调整分层」修改（F1-03 留痕）")
+    @RequirePerm("patient:edit")
+    @AuditOp(module = "档案", action = "修改档案", bizType = "患者")
+    @PutMapping("/{id}")
+    public ApiResponse<PatientVO> update(@PathVariable Long id,
+                                         @Valid @RequestBody UpdatePatientRequest req) {
+        return ApiResponse.ok(patientService.update(id, req));
     }
 
     @Operation(summary = "查询患者已登记病种（F1-02）")
