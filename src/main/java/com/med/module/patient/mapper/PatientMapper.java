@@ -39,6 +39,14 @@ public interface PatientMapper {
     /** 新增档案，回填自增主键 */
     int insert(Patient patient);
 
+    /** 修改档案基本信息（不改档案号与风险分层） */
+    int update(Patient patient);
+
+    /** 同名同生日档案数量（排除当前档案），编辑时判重用 */
+    int countSamePersonExcluding(@Param("name") String name,
+                                 @Param("birthday") LocalDate birthday,
+                                 @Param("excludeId") Long excludeId);
+
     /** 批量写入患者病种关联 */
     int insertDiseases(@Param("patientId") Long patientId,
                        @Param("diseaseIds") List<Long> diseaseIds);

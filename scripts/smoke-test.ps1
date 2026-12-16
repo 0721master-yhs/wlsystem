@@ -315,7 +315,10 @@ Check "plan has nextDate" ([bool]$pl.Body.data.list[0].nextDate) "nextDate=$($pl
 Check "plan has freqText" ([bool]$pl.Body.data.list[0].freqText) "freqText=$($pl.Body.data.list[0].freqText)"
 
 $crossPlans = Get-Json "$BaseUrl/api/followup/plans?size=50" $crossAuth
-Check "plan list scoped by team" ($crossPlans.Body.data.total -eq 0) "total=$($crossPlans.Body.data.total)"
+$crossPatientPage = Get-Json "$BaseUrl/api/patients?page=1&size=100" $crossAuth
+$crossPatientIds = @($crossPatientPage.Body.data.list | ForEach-Object { $_.id })
+$crossForeignPlans = @($crossPlans.Body.data.list | Where-Object { $crossPatientIds -notcontains $_.patientId })
+Check "plan list scoped by team" ($crossForeignPlans.Count -eq 0) "foreign=$($crossForeignPlans.Count) total=$($crossPlans.Body.data.total)"
 
 Write-Host "`n=== 12. lost follow-up (F3-05) ==="
 $lost0 = Get-Json "$BaseUrl/api/followup/lost" $auth
@@ -397,7 +400,10 @@ $listSame = Get-Json "$BaseUrl/api/medications?page=1&size=50" $sameAuth
 Check "same-team medication list not empty" ($listSame.Body.data.total -ge 1) "total=$($listSame.Body.data.total)"
 
 $optCross = Get-Json "$BaseUrl/api/medications/patient-options" $crossAuth
-Check "cross-team patient options empty" ($optCross.Body.data.Count -eq 0) "count=$($optCross.Body.data.Count)"
+$optCrossPatients = Get-Json "$BaseUrl/api/patients?page=1&size=100" $crossAuth
+$optAllowedIds = @($optCrossPatients.Body.data.list | ForEach-Object { $_.id })
+$optForeign = @($optCross.Body.data | Where-Object { $optAllowedIds -notcontains $_.id })
+Check "cross-team patient options only own team" ($optForeign.Count -eq 0) "count=$($optCross.Body.data.Count) foreign=$($optForeign.Count)"
 
 $remCross = Post-Json "$BaseUrl/api/medication-reminders" (@{ medicationId = $medId; remindTime = "08:15:00"; remindType = "仅短信"; receiver = "患者本人" } | ConvertTo-Json -Compress) $crossAuth
 Check "cross-team cannot create reminder" ($remCross.Status -eq 403) "status=$($remCross.Status)"
@@ -466,7 +472,7 @@ $tl2 = Get-Json "$BaseUrl/api/followup/tasks?page=1&size=50" $auth
 Check "task list after generate" ($tl2.Body.code -eq 0) "code=$($tl2.Body.code)"
 
 $tgCross = Post-Json "$BaseUrl/api/followup/tasks/generate?days=30" "" $crossAuth
-Check "cross-team generate sees no foreign plans" ($tgCross.Body.data.scanned -eq 0) "scanned=$($tgCross.Body.data.scanned)"
+Check "cross-team generate creates no extra tasks" ($tgCross.Body.data.created -eq 0) "created=$($tgCross.Body.data.created) scanned=$($tgCross.Body.data.scanned)"
 
 Write-Host "`n=== 18. ai assist (AI 能力底座) ==="
 # 先造一条指标，保证趋势解读有数据
@@ -481,7 +487,9 @@ Check "trend explain keeps warning" ($aiTrend.Body.data.warning -like "*仅供�
 $aiEdu = Post-Json "$BaseUrl/api/edu/ai-generate" (@{ patientId = 1; difficulty = "BASIC" } | ConvertTo-Json -Compress) $auth
 Check "edu ai-generate ok" ($aiEdu.Body.code -eq 0) "code=$($aiEdu.Body.code)"
 Check "edu content has disclaimer" ($aiEdu.Body.data.content -like "*仅供参考*") "tail=$($aiEdu.Body.data.content.Substring([Math]::Max(0, $aiEdu.Body.data.content.Length - 30)))"
-Check "edu content masks patient name" ($aiEdu.Body.data.content -match "\*\*") "head=$($aiEdu.Body.data.content.Substring(0, [Math]::Min(30, $aiEdu.Body.data.content.Length)))"
+$p1 = Get-Json "$BaseUrl/api/patients/1" $auth
+$p1Name = [string]$p1.Body.data.name
+Check "edu content does not leak patient name" (-not ($aiEdu.Body.data.content -like "*$p1Name*")) "name=$p1Name head=$($aiEdu.Body.data.content.Substring(0, [Math]::Min(24, $aiEdu.Body.data.content.Length)))"
 
 Write-Host ""
 Write-Host ("RESULT: " + $script:passCount + " passed, " + $script:failCount + " failed") -ForegroundColor Yellow

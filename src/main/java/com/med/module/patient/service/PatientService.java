@@ -6,6 +6,7 @@ import com.med.common.ResultCode;
 import com.med.module.patient.dto.AddPatientDiseaseRequest;
 import com.med.module.patient.dto.CreatePatientRequest;
 import com.med.module.patient.dto.PatientQuery;
+import com.med.module.patient.dto.UpdatePatientRequest;
 import com.med.module.patient.entity.Patient;
 import com.med.module.patient.mapper.PatientMapper;
 import com.med.module.patient.vo.PatientDiseaseVO;
@@ -20,8 +21,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.Period;
+import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * 患者档案服务。
@@ -152,6 +155,65 @@ public class PatientService {
             patientMapper.insertDiseases(patient.getId(), diseaseIds);
         }
         return view(patient.getId());
+    }
+
+    /**
+     * 编辑档案（F1-01）：修改基本信息与病种。
+     *
+     * <p>风险分层不在这里改：分层变动须走 F1-03「调整分层」并填写原因，避免绕过确认与留痕。</p>
+     */
+    @Transactional
+    public PatientVO update(Long id, UpdatePatientRequest req) {
+        accessService.requireAccess(id);
+        PatientVO old = patientMapper.selectById(id);
+        if (old == null) {
+            throw new BizException(ResultCode.NOT_FOUND.code(), "档案不存在或已删除");
+        }
+        if (req.getBirthday() != null && req.getBirthday().isAfter(LocalDate.now())) {
+            throw new BizException(ResultCode.PARAM_ERROR.code(), "出生日期不能晚于今天");
+        }
+        String name = req.getName().trim();
+        if (req.getBirthday() != null
+                && patientMapper.countSamePersonExcluding(name, req.getBirthday(), id) > 0) {
+            throw new BizException("已存在同名同生日的档案，请核对后再修改");
+        }
+
+        List<Long> newIds = distinctDiseaseIds(req.getDiseaseIds());
+        if (req.getDiseaseIds() != null && !newIds.isEmpty()
+                && patientMapper.countDiseases(newIds) != newIds.size()) {
+            throw new BizException(ResultCode.PARAM_ERROR.code(), "存在无效的病种 ID，请重新选择");
+        }
+
+        Patient patient = new Patient();
+        patient.setId(id);
+        patient.setName(name);
+        patient.setGender(req.getGender());
+        patient.setBirthday(req.getBirthday());
+        patient.setAddress(req.getAddress().trim());
+        patient.setDoctorId(req.getDoctorId());
+        patient.setSignFlag(req.getSignFlag() == null ? old.getSignFlag() : req.getSignFlag());
+        if (patientMapper.update(patient) == 0) {
+            throw new BizException(ResultCode.NOT_FOUND.code(), "档案不存在或已删除");
+        }
+
+        // 病种：传了列表才同步（保留未变动病种的登记信息，只增删差异项）
+        if (req.getDiseaseIds() != null) {
+            Set<Long> nowIds = new HashSet<>();
+            for (PatientDiseaseVO d : patientMapper.selectDiseasesByPatient(id)) {
+                nowIds.add(d.getDiseaseId());
+            }
+            for (Long oldId : nowIds) {
+                if (!newIds.contains(oldId)) {
+                    patientMapper.deletePatientDisease(id, oldId);
+                }
+            }
+            for (Long addId : newIds) {
+                if (!nowIds.contains(addId)) {
+                    patientMapper.insertPatientDisease(id, addId, LocalDate.now(), null);
+                }
+            }
+        }
+        return view(id);
     }
 
     /** 查询患者已登记病种（F1-02） */
