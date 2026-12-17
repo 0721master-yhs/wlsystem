@@ -15,6 +15,7 @@ import com.med.module.metric.entity.HealthMetric;
 import com.med.module.metric.mapper.MetricMapper;
 import com.med.module.metric.service.MetricRules;
 import com.med.module.metric.service.MetricStats;
+import com.med.module.metric.support.PatientScope;
 import com.med.module.patient.mapper.PatientMapper;
 import com.med.module.patient.vo.PatientDiseaseVO;
 import com.med.module.patient.vo.PatientVO;
@@ -64,26 +65,27 @@ public class EduAiGenerateService {
     private final PatientMapper patientMapper;
     private final MetricMapper metricMapper;
     private final AiAssistService aiAssistService;
+    private final PatientScope patientScope;
 
     public EduAiGenerateService(EduAiDraftMapper aiDraftMapper,
                                 EduMaterialMapper materialMapper,
                                 PatientMapper patientMapper,
                                 MetricMapper metricMapper,
-                                AiAssistService aiAssistService) {
+                                AiAssistService aiAssistService,
+                                PatientScope patientScope) {
         this.aiDraftMapper = aiDraftMapper;
         this.materialMapper = materialMapper;
         this.patientMapper = patientMapper;
         this.metricMapper = metricMapper;
         this.aiAssistService = aiAssistService;
+        this.patientScope = patientScope;
     }
 
     /** 生成个性化宣教（契约 §1.1）：结果一律落草稿 */
     public AiGenerateVO generate(AiGenerateRequest req) {
         requireRole(GENERATE_ROLES, "当前角色无权生成宣教内容");
-        PatientVO patient = patientMapper.selectById(req.getPatientId());
-        if (patient == null) {
-            throw new BizException(ResultCode.NOT_FOUND.code(), "患者档案不存在");
-        }
+        // 归属校验（复用 F1 access-check 模式）：admin 放行、同团队放行、跨团队需有效调阅授权
+        PatientVO patient = patientScope.require(req.getPatientId());
         List<PatientDiseaseVO> diseases = patientMapper.selectDiseasesByPatient(req.getPatientId());
         if (diseases == null || diseases.isEmpty()) {
             throw new BizException("该患者未登记慢病病种，无法生成针对性宣教");
@@ -150,10 +152,8 @@ public class EduAiGenerateService {
             throw new BizException("该生成记录已审核推送，请重新生成后再操作");
         }
 
-        PatientVO patient = patientMapper.selectById(draft.getPatientId());
-        if (patient == null) {
-            throw new BizException(ResultCode.NOT_FOUND.code(), "患者档案不存在");
-        }
+        // 归属校验（复用 F1 access-check 模式）：以草稿所属患者为准，防跨团队审核推送
+        PatientVO patient = patientScope.require(draft.getPatientId());
         List<PatientDiseaseVO> diseases = patientMapper.selectDiseasesByPatient(draft.getPatientId());
         if (diseases == null || diseases.isEmpty()) {
             throw new BizException("该患者未登记慢病病种，无法确定推送病种");
