@@ -132,21 +132,8 @@ public class PatientService {
         }
 
         // 签约医生校验与导入保持一致：必须存在、在岗；团队范围用户只能给本团队的医生建档
-        DoctorBriefVO doctor = patientMapper.selectDoctorById(req.getDoctorId());
-        if (doctor == null) {
-            throw new BizException(ResultCode.PARAM_ERROR.code(), "签约医生不存在");
-        }
-        if (!"在岗".equals(doctor.getStatus())) {
-            throw new BizException(ResultCode.PARAM_ERROR.code(),
-                    "签约医生「" + doctor.getName() + "」不在岗");
-        }
-        LoginUser user = UserContext.require();
-        DataScope scope = DataScopes.of(user);
-        if (scope == DataScope.TEAM && !doctor.getTeamName().equals(user.team())) {
-            throw new BizException(ResultCode.PARAM_ERROR.code(),
-                    "签约医生「" + doctor.getName() + "」属于「" + doctor.getTeamName()
-                            + "」，你只能给本团队（" + user.team() + "）建档");
-        }
+        DoctorBriefVO doctor = requireUsableDoctor(req.getDoctorId());
+        requireDoctorInTeam(doctor, true);
 
         List<Long> diseaseIds = distinctDiseaseIds(req.getDiseaseIds());
         if (!diseaseIds.isEmpty()) {
@@ -195,6 +182,12 @@ public class PatientService {
         if (req.getBirthday() != null && req.getBirthday().isAfter(LocalDate.now())) {
             throw new BizException(ResultCode.PARAM_ERROR.code(), "出生日期不能晚于今天");
         }
+        // 签约医生校验与建档一致：必须存在、在岗；团队范围用户只在改签医生时限定本团队
+        // （跨团队授权编辑时保留原签约医生不动，不应被拦下）
+        DoctorBriefVO doctor = requireUsableDoctor(req.getDoctorId());
+        if (!req.getDoctorId().equals(old.getDoctorId())) {
+            requireDoctorInTeam(doctor, false);
+        }
         String name = req.getName().trim();
         if (req.getBirthday() != null
                 && patientMapper.countSamePersonExcluding(name, req.getBirthday(), id) > 0) {
@@ -237,6 +230,36 @@ public class PatientService {
             }
         }
         return view(id);
+    }
+
+    /** 签约医生校验（建档、编辑共用）：医生必须存在且在岗 */
+    private DoctorBriefVO requireUsableDoctor(Long doctorId) {
+        DoctorBriefVO doctor = patientMapper.selectDoctorById(doctorId);
+        if (doctor == null) {
+            throw new BizException(ResultCode.PARAM_ERROR.code(), "签约医生不存在");
+        }
+        if (!"在岗".equals(doctor.getStatus())) {
+            throw new BizException(ResultCode.PARAM_ERROR.code(),
+                    "签约医生「" + doctor.getName() + "」不在岗");
+        }
+        return doctor;
+    }
+
+    /** 团队范围用户只能选择本团队的医生（建档必验；编辑仅在改签医生时验） */
+    private void requireDoctorInTeam(DoctorBriefVO doctor, boolean creating) {
+        LoginUser user = UserContext.require();
+        if (DataScopes.of(user) != DataScope.TEAM) {
+            return;
+        }
+        boolean sameTeam = DataScopes.teamScopeAvailable(user)
+                && user.team().equals(doctor.getTeamName());
+        if (!sameTeam) {
+            throw new BizException(ResultCode.PARAM_ERROR.code(),
+                    "签约医生「" + doctor.getName() + "」属于「" + doctor.getTeamName()
+                            + "」，你只能" + (creating
+                            ? "给本团队（" + user.team() + "）建档"
+                            : "改签本团队（" + user.team() + "）的医生"));
+        }
     }
 
     /** 查询患者已登记病种（F1-02） */
